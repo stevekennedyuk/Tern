@@ -1,0 +1,22 @@
+# macOS / Xcode
+.DS_Store
+xcuserdata/
+DerivedData/
+*.xcuserstate
+.swiftpm/
+.build/
+*.ipa
+*.dSYM.zip
+
+# Android
+Android/**/build/
+Android/.gradle/
+Android/local.properties
+Android/.idea/
+*.apk
+*.aab
+*.jks
+*.keystore
+
+# Never commit real keys
+id_*
