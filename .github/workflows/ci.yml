@@ -27,5 +27,6 @@ jobs:
       - name: Build for simulator (unsigned)
         run: |
           xcodebuild -project iOS/Tern.xcodeproj -scheme Tern \
-            -destination 'generic/platform=iOS Simulator' \
+            -destination 'generic/platform=iOS' \
+            -skipPackagePluginValidation -skipMacroValidation \
             CODE_SIGNING_ALLOWED=NO build | xcpretty || exit ${PIPESTATUS[0]}
