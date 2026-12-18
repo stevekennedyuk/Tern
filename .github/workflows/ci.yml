@@ -17,9 +17,13 @@ jobs:
 
   ios-build:
     name: iOS app build
-    runs-on: macos-15
+    runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
+      # iPhone Duo APIs need the iOS 27.1 SDK (Xcode 27.1+).
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
       - name: Build for simulator (unsigned)
         run: |
           xcodebuild -project iOS/Tern.xcodeproj -scheme Tern \

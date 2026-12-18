@@ -21,23 +21,28 @@ public final class TerminalSession: ObservableObject, Identifiable {
 
     /// Set by the session manager; unseen-output tracking only applies to background sessions.
     public var isForeground = false { didSet { if isForeground { hasUnseenOutput = false } } }
+    /// Called when this session's terminal takes keyboard focus (e.g. tapped in a split pane).
+    public var onFocus: (() -> Void)?
 
     private var shell: SSHShellSession?
     private let makeShell: @MainActor () throws -> SSHShellSession
     private var sentStartupCommand = false
     /// Latest grid size reported by the view; used for the PTY request on (re)connect.
     private var lastSize: (cols: Int, rows: Int)?
+    private var pendingResize: DispatchWorkItem?
 
     public init(host: HostProfile, theme: TerminalTheme, fontSize: CGFloat,
                 makeShell: @escaping @MainActor () throws -> SSHShellSession) {
         self.host = host
         self.title = host.displayName
         self.makeShell = makeShell
-        self.terminalView = TerminalView(frame: CGRect(x: 0, y: 0, width: 640, height: 480),
-                                         font: Self.font(size: fontSize))
+        let view = FocusReportingTerminalView(frame: CGRect(x: 0, y: 0, width: 640, height: 480),
+                                              font: Self.font(size: fontSize))
+        self.terminalView = view
         terminalView.optionAsMetaKey = true
         terminalView.terminalDelegate = self
         apply(theme: theme)
+        view.onFocus = { [weak self] in self?.onFocus?() }
     }
 
     // MARK: Lifecycle
@@ -127,6 +132,17 @@ public final class TerminalSession: ObservableObject, Identifiable {
     }
 }
 
+/// Reports when the terminal becomes first responder, so split panes know which one is focused.
+final class FocusReportingTerminalView: TerminalView {
+    var onFocus: (() -> Void)?
+
+    override func becomeFirstResponder() -> Bool {
+        let became = super.becomeFirstResponder()
+        if became { onFocus?() }
+        return became
+    }
+}
+
 extension TerminalSession: TerminalViewDelegate {
     public func send(source: TerminalView, data: ArraySlice<UInt8>) {
         shell?.send(data)
@@ -134,7 +150,11 @@ extension TerminalSession: TerminalViewDelegate {
 
     public func sizeChanged(source: TerminalView, newCols: Int, newRows: Int) {
         lastSize = (newCols, newRows)
-        shell?.resize(cols: newCols, rows: newRows)
+        // Folding/unfolding animates through many sizes; only tell the server about the last one.
+        pendingResize?.cancel()
+        let work = DispatchWorkItem { [weak self] in self?.shell?.resize(cols: newCols, rows: newRows) }
+        pendingResize = work
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08, execute: work)
     }
 
     public func setTerminalTitle(source: TerminalView, title: String) {

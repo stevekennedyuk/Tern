@@ -2,7 +2,7 @@ import SwiftUI
 import TernKit
 import TernTerminal
 
-/// The terminal area: a tab strip of open sessions over the active terminal.
+/// The terminal area: a tab strip of open sessions over one or two terminal panes.
 struct WorkspaceView: View {
     @EnvironmentObject private var model: AppModel
     @Binding var columns: NavigationSplitViewVisibility
@@ -13,12 +13,8 @@ struct WorkspaceView: View {
                 SessionTabStrip()
                 Divider()
             }
-            ZStack(alignment: .top) {
-                if let session = model.activeSession {
-                    TerminalSurface(session: session)
-                        .id(session.id)
-                    SessionStatusBanner(session: session)
-                } else {
+            Group {
+                if model.sessions.isEmpty {
                     ContentUnavailableView {
                         Label("No session", systemImage: "terminal")
                     } description: {
@@ -26,6 +22,8 @@ struct WorkspaceView: View {
                     } actions: {
                         Button("New Session") { model.showHostPicker = true }.buttonStyle(.borderedProminent)
                     }
+                } else {
+                    PaneLayoutView()
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -34,12 +32,194 @@ struct WorkspaceView: View {
         .navigationTitle(model.activeSession?.title ?? "Tern")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            // Icon + title on every item so iPhone Duo can show them in its vertical side bar.
             ToolbarItem(placement: .primaryAction) {
-                Button { model.showHostPicker = true } label: { Label("New Session", systemImage: "plus") }
+                Button("New Session", systemImage: "plus") { model.showHostPicker = true }
+            }
+            ToolbarItem(placement: .secondaryAction) {
+                Button(model.manualSplit ? "Single Pane" : "Split",
+                       systemImage: model.manualSplit ? "rectangle" : "rectangle.split.2x1") {
+                    model.toggleManualSplit()
+                }
+                .disabled(model.sessions.isEmpty)
+            }
+            ToolbarItem(placement: .secondaryAction) {
+                Button("Reconnect", systemImage: "arrow.clockwise") { model.activeSession?.reconnect() }
+                    .disabled(model.activeSession == nil)
             }
         }
     }
 }
+
+// MARK: - Pane layout (fold-aware)
+
+/// Lays out one or two terminal panes.
+///
+/// On iPhone Duo, when the device is partly folded the system reports the fold as a
+/// *division* reserved region. Terminal text that crosses the fold is unreadable, so the
+/// workspace splits into two panes, one each side of it: side by side when folded like a book,
+/// top and bottom when folded like a laptop. Cameras that cover part of the display
+/// (*occlusion* regions) are kept clear by insetting the affected pane, at the cost of a row
+/// or column. Elsewhere — iPad, a flat open Duo — the user can split with ⌘D.
+private struct PaneLayoutView: View {
+    @EnvironmentObject private var model: AppModel
+
+    var body: some View {
+        GeometryReader { proxy in
+            let layout = WorkspaceLayout.make(proxy: proxy, manualSplit: model.manualSplit, splitAtFold: model.splitAtFold)
+            ZStack(alignment: .topLeading) {
+                ForEach(layout.panes) { pane in
+                    PaneView(pane: pane.id, showsFocus: layout.panes.count > 1)
+                        .padding(pane.insets)
+                        .frame(width: pane.frame.width, height: pane.frame.height)
+                        .offset(x: pane.frame.minX, y: pane.frame.minY)
+                }
+            }
+            .onChange(of: layout.panes.count > 1, initial: true) { _, split in
+                model.setSplit(split)
+            }
+        }
+    }
+}
+
+struct PaneGeometry: Identifiable, Equatable {
+    let id: Int
+    let frame: CGRect
+    let insets: EdgeInsets
+}
+
+struct WorkspaceLayout {
+    var panes: [PaneGeometry]
+
+    /// Narrowest pane worth showing a terminal in.
+    static let minimumPaneExtent: CGFloat = 160
+
+    static func make(proxy: GeometryProxy, manualSplit: Bool, splitAtFold: Bool) -> WorkspaceLayout {
+        let bounds = CGRect(origin: .zero, size: proxy.size)
+        var division: CGRect?
+        var occlusions: [CGRect] = []
+        if #available(iOS 27.1, *) {
+            if splitAtFold { division = proxy.reservedRegions(kind: .division).first?.frame }
+            occlusions = proxy.reservedRegions(kind: .occlusion).map(\.frame)
+        }
+        let frames = paneFrames(in: bounds, division: division, manualSplit: manualSplit)
+        return WorkspaceLayout(panes: frames.enumerated().map { index, frame in
+            PaneGeometry(id: index, frame: frame, insets: insets(avoiding: occlusions, in: frame))
+        })
+    }
+
+    static func paneFrames(in bounds: CGRect, division: CGRect?, manualSplit: Bool) -> [CGRect] {
+        if let d = division?.intersection(bounds), !d.isNull {
+            let first: CGRect
+            let second: CGRect
+            if d.height > d.width { // fold runs vertically: book pose → side by side
+                first = CGRect(x: 0, y: 0, width: d.minX, height: bounds.height)
+                second = CGRect(x: d.maxX, y: 0, width: bounds.width - d.maxX, height: bounds.height)
+                if first.width >= minimumPaneExtent, second.width >= minimumPaneExtent { return [first, second] }
+            } else {                // fold runs horizontally: laptop pose → stacked
+                first = CGRect(x: 0, y: 0, width: bounds.width, height: d.minY)
+                second = CGRect(x: 0, y: d.maxY, width: bounds.width, height: bounds.height - d.maxY)
+                if first.height >= minimumPaneExtent, second.height >= minimumPaneExtent { return [first, second] }
+            }
+            // One side too small to use: keep the whole terminal on the larger side, clear of the fold.
+            return [first.width * first.height >= second.width * second.height ? first : second]
+        }
+        if manualSplit {
+            let gap: CGFloat = 1
+            if bounds.width >= bounds.height, bounds.width / 2 >= minimumPaneExtent {
+                let w = (bounds.width - gap) / 2
+                return [CGRect(x: 0, y: 0, width: w, height: bounds.height),
+                        CGRect(x: w + gap, y: 0, width: w, height: bounds.height)]
+            }
+            if bounds.height / 2 >= minimumPaneExtent {
+                let h = (bounds.height - gap) / 2
+                return [CGRect(x: 0, y: 0, width: bounds.width, height: h),
+                        CGRect(x: 0, y: h + gap, width: bounds.width, height: h)]
+            }
+        }
+        return [bounds]
+    }
+
+    /// Insets a pane away from any occlusion (camera, Dynamic Island) overlapping it,
+    /// pushing in from whichever edge needs the least space.
+    static func insets(avoiding occlusions: [CGRect], in pane: CGRect) -> EdgeInsets {
+        var result = EdgeInsets()
+        for o in occlusions where o.intersects(pane) {
+            let top = o.maxY - pane.minY
+            let bottom = pane.maxY - o.minY
+            let leading = o.maxX - pane.minX
+            let trailing = pane.maxX - o.minX
+            switch min(top, bottom, leading, trailing) {
+            case top: result.top = max(result.top, top)
+            case bottom: result.bottom = max(result.bottom, bottom)
+            case leading: result.leading = max(result.leading, leading)
+            default: result.trailing = max(result.trailing, trailing)
+            }
+        }
+        return result
+    }
+}
+
+/// One pane: a terminal, or a host launcher if the pane is empty.
+private struct PaneView: View {
+    @EnvironmentObject private var model: AppModel
+    let pane: Int
+    let showsFocus: Bool
+
+    var body: some View {
+        let isFocused = !showsFocus || model.focusedPane == pane
+        ZStack(alignment: .top) {
+            if let session = model.session(model.sessionID(inPane: pane)) {
+                TerminalSurface(session: session, isFocused: isFocused)
+                    .id(session.id)
+                SessionStatusBanner(session: session)
+            } else {
+                PaneLauncher(pane: pane)
+            }
+        }
+        .overlay {
+            if showsFocus {
+                Rectangle()
+                    .strokeBorder(isFocused ? AnyShapeStyle(.tint) : AnyShapeStyle(.clear), lineWidth: 2)
+                    .allowsHitTesting(false)
+            }
+        }
+        .clipped()
+    }
+}
+
+/// Shown in an empty pane: pick a running session or open a host here.
+private struct PaneLauncher: View {
+    @EnvironmentObject private var model: AppModel
+    let pane: Int
+
+    var body: some View {
+        let onScreen = Set(model.paneSessionIDs.compactMap { $0 })
+        let others = model.sessions.filter { !onScreen.contains($0.id) }
+        List {
+            if !others.isEmpty {
+                Section("Show session") {
+                    ForEach(others) { session in
+                        Button {
+                            model.focusPane(pane)
+                            model.activeSessionID = session.id
+                        } label: { SessionRow(session: session) }
+                    }
+                }
+            }
+            Section("Open host") {
+                ForEach(model.sortedHosts) { host in
+                    Button { model.open(host, inPane: pane) } label: { HostRow(host: host) }
+                        .buttonStyle(.plain)
+                }
+            }
+        }
+        .scrollContentBackground(.hidden)
+        .simultaneousGesture(TapGesture().onEnded { model.focusPane(pane) })
+    }
+}
+
+// MARK: - Tabs and status
 
 private struct SessionTabStrip: View {
     @EnvironmentObject private var model: AppModel

@@ -30,7 +30,24 @@ final class AppModel: ObservableObject {
     @Published private(set) var keys: [StoredKey] = []
 
     @Published private(set) var sessions: [TerminalSession] = []
-    @Published var activeSessionID: UUID? { didSet { updateForeground() } }
+    /// The focused session: what the tab strip, sidebar and keyboard shortcuts act on.
+    @Published var activeSessionID: UUID? { didSet { activeSessionChanged() } }
+
+    // MARK: Split panes
+    // The workspace splits into two panes when iPhone Duo is partly folded (one pane each
+    // side of the fold) or when the user asks for a split (⌘D). Each pane shows one session.
+
+    /// User-requested split on a flat display (iPad, open iPhone Duo).
+    @Published var manualSplit = false
+    /// Split automatically along the fold when iPhone Duo is partly folded.
+    @Published var splitAtFold: Bool {
+        didSet { UserDefaults.standard.set(splitAtFold, forKey: "splitAtFold") }
+    }
+    /// Whether the workspace is currently showing two panes (reported by the layout).
+    @Published private(set) var isSplit = false
+    /// Session shown in each pane while split; nil shows a host launcher in that pane.
+    @Published private(set) var paneSessionIDs: [UUID?] = [nil, nil]
+    @Published private(set) var focusedPane = 0
 
     @Published var hostKeyPrompts: [HostKeyPrompt] = []
     @Published var passwordPrompts: [PasswordPrompt] = []
@@ -58,6 +75,7 @@ final class AppModel: ObservableObject {
         themeID = UserDefaults.standard.string(forKey: "themeID") ?? TerminalTheme.ternDark.id
         let stored = UserDefaults.standard.double(forKey: "fontSize")
         fontSize = stored > 0 ? CGFloat(stored) : Self.defaultFontSize
+        splitAtFold = UserDefaults.standard.object(forKey: "splitAtFold") as? Bool ?? true
         // Re-publish changes from the synced stores so views refresh.
         hosts.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }.store(in: &cancellables)
         knownHosts.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }.store(in: &cancellables)
@@ -126,6 +144,8 @@ final class AppModel: ObservableObject {
         let session = TerminalSession(host: host, theme: theme(for: host), fontSize: fontSize) { [unowned self] in
             try self.makeShell(for: host)
         }
+        let id = session.id
+        session.onFocus = { [weak self] in self?.sessionTookFocus(id) }
         sessions.append(session)
         activeSessionID = session.id
         session.connect()
@@ -137,9 +157,71 @@ final class AppModel: ObservableObject {
         session.disconnect()
         guard let index = sessions.firstIndex(where: { $0.id == session.id }) else { return }
         sessions.remove(at: index)
+        paneSessionIDs = paneSessionIDs.map { $0 == session.id ? nil : $0 }
         if activeSessionID == session.id {
-            activeSessionID = sessions.isEmpty ? nil : sessions[min(index, sessions.count - 1)].id
+            // Prefer a session that isn't already on screen in the other pane.
+            let onScreen: Set<UUID> = isSplit ? Set(paneSessionIDs.compactMap { $0 }) : []
+            let next = sessions.first { !onScreen.contains($0.id) } ?? (isSplit ? nil : sessions.last)
+            if let next {
+                activeSessionID = next.id
+            } else {
+                activeSessionID = isSplit ? paneSessionIDs[1 - focusedPane] : nil
+                if isSplit, activeSessionID != nil { focusedPane = 1 - focusedPane }
+            }
         }
+        updateForeground()
+    }
+
+    func session(_ id: UUID?) -> TerminalSession? {
+        guard let id else { return nil }
+        return sessions.first { $0.id == id }
+    }
+
+    /// Which session a pane shows. With no split, the single pane shows the active session.
+    func sessionID(inPane pane: Int) -> UUID? {
+        isSplit ? paneSessionIDs[pane] : activeSessionID
+    }
+
+    /// Called by the workspace layout whenever the number of panes changes.
+    func setSplit(_ split: Bool) {
+        guard split != isSplit else { return }
+        isSplit = split
+        if split {
+            focusedPane = 0
+            let other = sessions.last { $0.id != activeSessionID }?.id
+            paneSessionIDs = [activeSessionID, other]
+        }
+        updateForeground()
+    }
+
+    func focusPane(_ pane: Int) {
+        guard isSplit else { return }
+        focusedPane = pane
+        if let id = paneSessionIDs[pane] { activeSessionID = id }
+    }
+
+    /// Opens a host into a specific pane (from the empty-pane launcher).
+    func open(_ host: HostProfile, inPane pane: Int) {
+        if isSplit { focusedPane = pane }
+        open(host)
+    }
+
+    func toggleManualSplit() { manualSplit.toggle() }
+
+    private func sessionTookFocus(_ id: UUID) {
+        if isSplit, let pane = paneSessionIDs.firstIndex(of: id) { focusedPane = pane }
+        if activeSessionID != id { activeSessionID = id }
+    }
+
+    private func activeSessionChanged() {
+        if isSplit, let id = activeSessionID {
+            if let pane = paneSessionIDs.firstIndex(of: id) {
+                focusedPane = pane
+            } else {
+                paneSessionIDs[focusedPane] = id
+            }
+        }
+        updateForeground()
     }
 
     func closeActiveSession() {
@@ -158,7 +240,8 @@ final class AppModel: ObservableObject {
     }
 
     private func updateForeground() {
-        for s in sessions { s.isForeground = s.id == activeSessionID }
+        let visible: Set<UUID> = isSplit ? Set(paneSessionIDs.compactMap { $0 }) : Set([activeSessionID].compactMap { $0 })
+        for s in sessions { s.isForeground = visible.contains(s.id) }
     }
 
     private func restyleSessions() {

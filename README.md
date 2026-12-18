@@ -1,6 +1,6 @@
 # Tern
 
-A fast, no-frills SSH terminal for iPhone and iPad, with an Android version (including Surface Duo dual-screen) planned alongside it.
+A fast, no-frills SSH terminal for iPhone, iPad and the foldable iPhone Duo, with an Android version planned alongside it.
 
 <img src="iOS/Tern/Assets.xcassets/AppIcon.appiconset/AppIcon.png" width="96" alt="Tern icon">
 
@@ -8,7 +8,9 @@ A fast, no-frills SSH terminal for iPhone and iPad, with an Android version (inc
 
 - **Modern terminal**: xterm-256color with truecolor, mouse reporting, OSC 52 clipboard, OSC 8 hyperlinks and window titles (via [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm)). Includes iTerm2-style themes: Tern Dark/Light, Solarized, Dracula, Nord and Gruvbox.
 - **Multiple sessions**: as many as you like, shown in a tab strip and the sidebar. Background tabs flag new output. Scrollback survives switching because each session keeps its own terminal view.
-- **Keyboard first on iPad**: ⌘T new session, ⌘W close, ⌘1–⌘9 jump to a session, ⌘⇧[ / ⌘⇧] previous/next, ⌘⇧R reconnect, ⌘⇧D duplicate, ⌘+ / ⌘− / ⌘0 text size. Option works as Meta.
+- **Split panes**: ⌘D splits the workspace in two (side by side or stacked), ⌘] moves between panes, and an empty pane offers a quick host or session launcher.
+- **Built for iPhone Duo**: when the phone is partly folded, Tern reads the fold from the system and puts one terminal on each side of it (side by side in book pose, top and bottom in laptop pose), so no line of text runs across the crease. Panes keep clear of the inner and outer cameras. Folding and unfolding happen in place, so sessions, scrollback and the keyboard carry on, and the server gets a single resize once the hinge settles rather than one per animation frame. Toolbar items have icons and titles, so they work in the Duo's vertical side bars.
+- **Keyboard first on iPad and Duo**: ⌘T new session, ⌘W close, ⌘1–⌘9 jump to a session, ⌘⇧[ / ⌘⇧] previous/next, ⌘D split, ⌘] other pane, ⌘⇧R reconnect, ⌘⇧D duplicate, ⌘+ / ⌘− / ⌘0 text size. Option works as Meta.
 - **Keys sync through iCloud Keychain**: generate or import Ed25519 / ECDSA keys once and they appear on all your devices, end-to-end encrypted by Apple, with no server of ours involved. Secure Enclave keys are also available for keys that must never leave a device.
 - **Hosts and trusted host keys sync through iCloud** key-value storage. Saved passwords (optional) go in iCloud Keychain.
 - **Trust-on-first-use host key checking**, with a loud warning if a server's key changes.
@@ -33,7 +35,7 @@ docs/
 
 ## Building
 
-Requirements: Xcode 26 or later, iOS 17+ deployment target.
+Requirements: **Xcode 27.1 or later**, which has the iPhone Duo SDK (fold reserved regions and vertical bars). The deployment target is iOS 17; Duo-specific code is behind `#available(iOS 27.1, *)`. Test fold poses in the iPhone Duo simulator in Device Hub, which has open, close, rotate and fold controls.
 
 1. Open `iOS/Tern.xcodeproj`.
 2. Select the **Tern** target, then **Signing & Capabilities**, and choose your team. Keep the **iCloud → Key-value storage** capability; Xcode registers it for the bundle ID `uk.nettek.Tern`.
@@ -64,7 +66,7 @@ These come mainly from SwiftNIO SSH, which keeps the app small and pure-Swift:
 - Port forwarding (local/remote), SSH agent forwarding
 - Snippets / command palette, custom key bar
 - Mosh-style resilient sessions
-- Android app (Kotlin + Compose) with Surface Duo / foldable layouts
+- Android app (Kotlin + Compose) with the same fold-aware split for Android foldables
 
 ## Licence
 

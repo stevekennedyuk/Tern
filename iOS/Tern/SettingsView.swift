@@ -24,6 +24,14 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    Toggle("Split at the fold", isOn: $model.splitAtFold)
+                } header: {
+                    Text("iPhone Duo")
+                } footer: {
+                    Text("When iPhone Duo is partly folded, show a terminal on each side of the fold instead of letting text run across it.")
+                }
+
+                Section {
                     NavigationLink("Known Hosts") { KnownHostsView() }
                 } footer: {
                     Text("Trusted server keys sync between your devices.")

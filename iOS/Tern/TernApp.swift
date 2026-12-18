@@ -33,6 +33,13 @@ struct SessionCommands: Commands {
                 .keyboardShortcut("d", modifiers: [.command, .shift])
                 .disabled(model.activeSession == nil)
             Divider()
+            Button(model.manualSplit ? "Single Pane" : "Split Pane") { model.toggleManualSplit() }
+                .keyboardShortcut("d")
+                .disabled(model.sessions.isEmpty)
+            Button("Other Pane") { model.focusPane(1 - model.focusedPane) }
+                .keyboardShortcut("]")
+                .disabled(!model.isSplit)
+            Divider()
             Button("Next Session") { model.selectAdjacent(+1) }
                 .keyboardShortcut("]", modifiers: [.command, .shift])
             Button("Previous Session") { model.selectAdjacent(-1) }

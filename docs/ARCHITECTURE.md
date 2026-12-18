@@ -36,6 +36,8 @@ Tern is split so that the iOS and Android apps share **behaviour and data format
 | Threads | One event loop for all sessions | SSH is I/O bound, so more threads only add overhead |
 | Output path | Bytes are coalesced under a lock, then one `DispatchQueue.main.async` per batch | A flood of output can't starve the UI |
 | Session switching | Each `TerminalSession` owns its `TerminalView`. SwiftUI only re-parents it | Scrollback and state are kept, and switching costs no work |
+| Foldable (iPhone Duo) | `GeometryProxy.reservedRegions(kind: .division / .occlusion)` in the workspace; panes are laid out either side of the fold and inset clear of cameras | `ArrangementView` is meant to sit outside a `NavigationSplitView`, and the terminal lives in the split view's detail column, so the workspace reads the regions itself. The split view already handles the fold for the sidebar |
+| Resize during folding | Window-change requests are debounced (80 ms) | The hinge animates through many sizes; the server only needs the final one |
 | Key sync | `kSecAttrSynchronizable` keychain items | Apple's E2E-encrypted iCloud Keychain, with no CloudKit schema or server |
 | Host sync | `NSUbiquitousKeyValueStore`, mirrored to `UserDefaults` | Small JSON fits well under the 1 MB limit, and it still works with iCloud off |
 
@@ -52,7 +54,8 @@ Tern is split so that the iOS and Android apps share **behaviour and data format
 
 | iOS | Android |
 |---|---|
-| SwiftUI `NavigationSplitView` | Compose `ListDetailPaneScaffold` (adaptive), with the Surface Duo hinge handled via Jetpack WindowManager `FoldingFeature` |
+| SwiftUI `NavigationSplitView` | Compose `ListDetailPaneScaffold` (adaptive) |
+| Reserved-region fold split | Jetpack WindowManager `FoldingFeature` (bounds + orientation), feeding the same two-pane rule |
 | SwiftTerm `TerminalView` | Termux `terminal-emulator` + `terminal-view` libraries (check their licence before adopting) |
 | SwiftNIO SSH | sshj (Apache 2.0): Ed25519, ECDSA, RSA, chacha20-poly1305 |
 | `SSHShellSession` | `ShellSession` Kotlin class with the same states and callbacks, on a coroutine `Dispatchers.IO` |
