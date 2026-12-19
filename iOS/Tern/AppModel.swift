@@ -80,6 +80,9 @@ final class AppModel: ObservableObject {
         hosts.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }.store(in: &cancellables)
         knownHosts.objectWillChange.sink { [weak self] in self?.objectWillChange.send() }.store(in: &cancellables)
         reloadKeys()
+        #if DEBUG
+        DemoMode.seed(self)
+        #endif
     }
 
     var activeSession: TerminalSession? { sessions.first { $0.id == activeSessionID } }
@@ -249,9 +252,15 @@ final class AppModel: ObservableObject {
     }
 
     private func makeShell(for host: HostProfile) throws -> SSHShellSession {
-        let key = try host.authMethod == .key
-            ? host.keyID.map { try KeychainKeyStore.keyPair(for: $0).nioPrivateKey() }
+        var key = host.authMethod == .key
+            ? host.keyID.map { try? KeychainKeyStore.keyPair(for: $0).nioPrivateKey() } ?? nil
             : nil
+        #if DEBUG
+        if host.authMethod == .key, let demo = DemoMode.keyPair { key = try demo.nioPrivateKey() }
+        #endif
+        if host.authMethod == .key, host.keyID != nil, key == nil {
+            key = try host.keyID.map { try KeychainKeyStore.keyPair(for: $0).nioPrivateKey() }
+        }
         let config = SSHConnectionConfig(host: host.hostname, port: host.port, username: host.username, privateKey: key)
         return SSHShellSession(
             config: config,

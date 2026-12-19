@@ -1,0 +1,126 @@
+#!/bin/zsh
+# Takes App Store-style screenshots of a Debug build in the iOS Simulator.
+#
+# Runs a throwaway, unprivileged sshd on 127.0.0.1:2222 (its own host key, its own
+# authorized_keys, a sandboxed demo shell) so the terminal shots show a real session.
+# Nothing is installed and nothing outside $WORK is touched; the sshd is stopped at the end.
+#
+# Usage: tools/screenshots/take-screenshots.sh [output-dir]
+set -euo pipefail
+
+REPO=${0:A:h:h:h}
+OUT=${1:-$REPO/screenshots}
+WORK=/tmp/terndemo
+PORT=2222
+BUNDLE=uk.nettek.Tern
+PHONE=${TERN_PHONE:-"iPhone 17 Pro Max"}
+PAD=${TERN_PAD:-"iPad Pro 13-inch (M5)"}
+
+mkdir -p "$OUT"
+rm -rf "$WORK"; mkdir -p "$WORK/bin" "$WORK/home"
+ln -s "$REPO" "$WORK/home/tern"
+
+# --- demo SSH server -------------------------------------------------------
+ssh-keygen -q -t ed25519 -N "" -C "tern-demo-host" -f "$WORK/host_ed25519"
+ssh-keygen -q -t ed25519 -N "" -C "tern-demo-client" -f "$WORK/client_ed25519"
+cp "$WORK/client_ed25519.pub" "$WORK/authorized_keys"
+
+cat > "$WORK/sshd_config" <<CFG
+Port $PORT
+ListenAddress 127.0.0.1
+HostKey $WORK/host_ed25519
+AuthorizedKeysFile $WORK/authorized_keys
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+UsePAM no
+StrictModes no
+PidFile $WORK/sshd.pid
+ForceCommand $WORK/shell.sh
+AcceptEnv LANG COLORTERM TERM_PROGRAM
+CFG
+
+cat > "$WORK/shell.sh" <<'SH'
+#!/bin/bash
+export HOME=/tmp/terndemo/home PATH=/tmp/terndemo/bin:/usr/bin:/bin:/usr/sbin:/sbin
+export LANG=en_GB.UTF-8 CLICOLOR=1 CLICOLOR_FORCE=1 BASH_SILENCE_DEPRECATION_WARNING=1
+exec /bin/bash --noprofile --rcfile /tmp/terndemo/bashrc -i
+SH
+
+cat > "$WORK/bashrc" <<'RC'
+PS1='\[\e[1;32m\]steve@build\[\e[0m\]:\[\e[1;34m\]\w\[\e[0m\] \[\e[35m\]$(git branch --show-current 2>/dev/null)\[\e[0m\] \$ '
+cd ~/tern
+RC
+
+cat > "$WORK/bin/demo-welcome" <<'SH'
+#!/bin/bash
+clear
+printf '\e[1;36m▌\e[0m \e[1mbuild\e[0m · %s\n' "$(uname -sm)"
+printf '\e[1;36m▌\e[0m shell bash %s · repo ~/tern\n' "${BASH_VERSION%%(*}"
+printf '  truecolor '
+for i in $(seq 0 23); do r=$((255 - i*10)); g=$((i*10)); printf '\e[48;2;%d;%d;200m \e[0m' $r $g; done; echo; echo
+git --no-pager log --graph --oneline --decorate --color=always -6
+echo
+git -c color.status=always status -sb | head -4
+ls -G
+SH
+
+cat > "$WORK/bin/demo-editor" <<'SH'
+#!/bin/bash
+exec vim -u NONE -N -c 'filetype on' -c 'syntax on' -c 'set number nowrap t_Co=256 laststatus=2' \
+  -c 'colorscheme habamax' -c 'set ft=swift' +'/func start' -c 'normal zt' \
+  iOS/TernKit/Sources/TernKit/SSHShellSession.swift
+SH
+chmod +x "$WORK/shell.sh" "$WORK/bin/"*
+
+/usr/sbin/sshd -f "$WORK/sshd_config" -E "$WORK/sshd.log"
+trap 'kill $(cat $WORK/sshd.pid) 2>/dev/null || true' EXIT
+HOSTKEY=$(cut -d' ' -f1-2 "$WORK/host_ed25519.pub")
+
+# --- build -------------------------------------------------------------------
+xcodebuild -project "$REPO/iOS/Tern.xcodeproj" -scheme Tern -configuration Debug \
+  -destination 'generic/platform=iOS Simulator' -derivedDataPath /tmp/TernShotsDD \
+  -skipPackagePluginValidation -skipMacroValidation build -quiet
+APP=$(ls -d /tmp/TernShotsDD/Build/Products/Debug-iphonesimulator/Tern.app)
+
+shoot() { # device screen file [settle-seconds]
+  local dev=$1 screen=$2 file=$3 wait=${4:-6}
+  SIMCTL_CHILD_TERN_DEMO=$screen SIMCTL_CHILD_TERN_DEMO_KEY=$WORK/client_ed25519 \
+  SIMCTL_CHILD_TERN_DEMO_HOSTKEY="$HOSTKEY" SIMCTL_CHILD_TERN_DEMO_USER=$(whoami) \
+  SIMCTL_CHILD_TERN_DEMO_PORT=$PORT SIMCTL_CHILD_TERN_DEMO_KEYBOARD=${KEEPKB:-} \
+    xcrun simctl launch --terminate-running-process "$dev" $BUNDLE >/dev/null
+  sleep $wait
+  xcrun simctl io "$dev" screenshot --type=png "$OUT/$file" >/dev/null 2>&1
+  echo "  $file"
+}
+
+prepare() { # device-name → udid on stdout
+  local udid=$(xcrun simctl list devices available | grep -F "$1 (" | head -1 | grep -oE '[0-9A-F-]{36}')
+  xcrun simctl boot "$udid" 2>/dev/null || true
+  xcrun simctl bootstatus "$udid" -b >/dev/null
+  xcrun simctl status_bar "$udid" override --time 9:41 --batteryState charged --batteryLevel 100 \
+    --cellularMode active --cellularBars 4 --wifiBars 3 >/dev/null
+  xcrun simctl uninstall "$udid" $BUNDLE 2>/dev/null || true
+  xcrun simctl install "$udid" "$APP"
+  echo "$udid"
+}
+
+echo "iPhone ($PHONE):"
+P=$(prepare "$PHONE")
+shoot $P terminal  _warmup.png 6; rm -f "$OUT/_warmup.png"   # first keyboard shows an iOS tip
+shoot $P terminal  iphone-1-terminal.png 9
+shoot $P sidebar   iphone-2-sessions.png 7
+KEEPKB=1 shoot $P split iphone-3-split.png 9
+shoot $P keys      iphone-4-keys.png 4
+shoot $P settings  iphone-5-settings.png 4
+shoot $P editor    iphone-6-host-editor.png 4
+shoot $P hostkey   iphone-7-host-key.png 6
+
+echo "iPad ($PAD):"
+D=$(prepare "$PAD")
+shoot $D terminal  _warmup.png 6; rm -f "$OUT/_warmup.png"
+shoot $D split     ipad-1-split.png 10
+shoot $D terminal  ipad-2-terminal.png 9
+shoot $D settings  ipad-3-settings.png 4
+shoot $D keys      ipad-4-keys.png 4
+
+echo "Saved to $OUT"

@@ -15,17 +15,29 @@ struct HostEditorView: View {
         NavigationStack {
             Form {
                 Section {
-                    TextField("Name (optional)", text: $host.name)
-                    TextField("Host name or IP", text: $host.hostname)
-                        .keyboardType(.URL)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                    TextField("Port", text: $portText)
-                        .keyboardType(.numberPad)
-                    TextField("User name", text: $host.username)
-                        .textContentType(.username)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
+                    LabeledContent("Name") {
+                        TextField("Optional", text: $host.name)
+                            .multilineTextAlignment(.trailing)
+                    }
+                    LabeledContent("Host") {
+                        TextField("Host name or IP", text: $host.hostname)
+                            .keyboardType(.URL)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .multilineTextAlignment(.trailing)
+                    }
+                    LabeledContent("Port") {
+                        TextField("22", text: $portText)
+                            .keyboardType(.numberPad)
+                            .multilineTextAlignment(.trailing)
+                    }
+                    LabeledContent("User") {
+                        TextField("User name", text: $host.username)
+                            .textContentType(.username)
+                            .textInputAutocapitalization(.never)
+                            .autocorrectionDisabled()
+                            .multilineTextAlignment(.trailing)
+                    }
                 }
 
                 Section("Authentication") {

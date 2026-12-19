@@ -18,6 +18,9 @@ struct RootView: View {
             HostEditorView(host: host)
         }
         .sheet(isPresented: $showKeys) { KeysView() }
+        #if DEBUG
+        .task { DemoMode.present(showKeys: &showKeys, showSettings: &showSettings) }
+        #endif
         .sheet(isPresented: $showSettings) { SettingsView() }
         .sheet(isPresented: $model.showHostPicker) { HostPickerView() }
         .sheet(item: Binding(get: { model.passwordPrompts.first }, set: { _ in })) { prompt in
@@ -40,13 +43,13 @@ struct RootView: View {
         case .changed:
             return Alert(
                 title: Text("⚠️ Host key changed"),
-                message: Text("\(c.host):\(c.port) presented a different \(keyType) key.\n\n\(c.fingerprint)\n\nThis could mean someone is intercepting the connection. Only continue if you know the server was rebuilt."),
+                message: Text("\(c.host):\(String(c.port)) presented a different \(keyType) key.\n\n\(c.fingerprint)\n\nThis could mean someone is intercepting the connection. Only continue if you know the server was rebuilt."),
                 primaryButton: .destructive(Text("Trust new key")) { prompt.resolve(true) },
                 secondaryButton: .cancel(Text("Disconnect")) { prompt.resolve(false) })
         default:
             return Alert(
                 title: Text("New host"),
-                message: Text("First connection to \(c.host):\(c.port).\n\n\(keyType)\n\(c.fingerprint)\n\nCheck this matches the server before trusting it."),
+                message: Text("First connection to \(c.host):\(String(c.port)).\n\n\(keyType)\n\(c.fingerprint)\n\nCheck this matches the server before trusting it."),
                 primaryButton: .default(Text("Trust")) { prompt.resolve(true) },
                 secondaryButton: .cancel(Text("Cancel")) { prompt.resolve(false) })
         }
