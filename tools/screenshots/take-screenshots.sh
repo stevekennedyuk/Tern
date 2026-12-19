@@ -14,15 +14,22 @@ WORK=/tmp/terndemo
 PORT=2222
 BUNDLE=uk.nettek.Tern
 PHONE=${TERN_PHONE:-"iPhone 17 Pro Max"}
+PREFIX=${TERN_PREFIX:-iphone}   # e.g. TERN_PHONE="iPhone Duo" TERN_PREFIX=duo TERN_SKIP_PAD=1
 PAD=${TERN_PAD:-"iPad Pro 13-inch (M5)"}
 
 mkdir -p "$OUT"
+pkill -f "sshd -f $WORK/sshd_config" 2>/dev/null || true   # a leftover demo server would answer with an old host key
 rm -rf "$WORK"; mkdir -p "$WORK/bin" "$WORK/home"
 ln -s "$REPO" "$WORK/home/tern"
 
 # --- demo SSH server -------------------------------------------------------
-ssh-keygen -q -t ed25519 -N "" -C "tern-demo-host" -f "$WORK/host_ed25519"
-ssh-keygen -q -t ed25519 -N "" -C "tern-demo-client" -f "$WORK/client_ed25519"
+# Keep the demo keys between runs: the app syncs known hosts, so a new host key each
+# run would (correctly) trigger Tern's "host key changed" warning in the shots.
+KEYS=/tmp/terndemo-keys
+mkdir -p "$KEYS"
+[[ -f $KEYS/host_ed25519 ]] || ssh-keygen -q -t ed25519 -N "" -C "tern-demo-host" -f "$KEYS/host_ed25519"
+[[ -f $KEYS/client_ed25519 ]] || ssh-keygen -q -t ed25519 -N "" -C "tern-demo-client" -f "$KEYS/client_ed25519"
+cp "$KEYS"/* "$WORK/"
 cp "$WORK/client_ed25519.pub" "$WORK/authorized_keys"
 
 cat > "$WORK/sshd_config" <<CFG
@@ -66,14 +73,14 @@ SH
 
 cat > "$WORK/bin/demo-editor" <<'SH'
 #!/bin/bash
-exec vim -u NONE -N -c 'filetype on' -c 'syntax on' -c 'set number nowrap t_Co=256 laststatus=2' \
+exec vim -n -u NONE -N -c 'filetype on' -c 'syntax on' -c 'set number nowrap t_Co=256 laststatus=2' \
   -c 'colorscheme habamax' -c 'set ft=swift' +'/func start' -c 'normal zt' \
   iOS/TernKit/Sources/TernKit/SSHShellSession.swift
 SH
 chmod +x "$WORK/shell.sh" "$WORK/bin/"*
 
 /usr/sbin/sshd -f "$WORK/sshd_config" -E "$WORK/sshd.log"
-trap 'kill $(cat $WORK/sshd.pid) 2>/dev/null || true' EXIT
+[[ -n ${TERN_KEEP_SERVER:-} ]] || trap 'kill $(cat $WORK/sshd.pid) 2>/dev/null || true' EXIT
 HOSTKEY=$(cut -d' ' -f1-2 "$WORK/host_ed25519.pub")
 
 # --- build -------------------------------------------------------------------
@@ -89,12 +96,14 @@ shoot() { # device screen file [settle-seconds]
   SIMCTL_CHILD_TERN_DEMO_PORT=$PORT SIMCTL_CHILD_TERN_DEMO_KEYBOARD=${KEEPKB:-} \
     xcrun simctl launch --terminate-running-process "$dev" $BUNDLE >/dev/null
   sleep $wait
-  xcrun simctl io "$dev" screenshot --type=png "$OUT/$file" >/dev/null 2>&1
+  # iPhone Duo has two displays: pass TERN_DISPLAY (see `xcrun simctl io <udid> screenshot x.png`)
+  xcrun simctl io "$dev" screenshot --type=png ${TERN_DISPLAY:+--display=$TERN_DISPLAY} "$OUT/$file" >/dev/null 2>&1
   echo "  $file"
 }
 
 prepare() { # device-name → udid on stdout
-  local udid=$(xcrun simctl list devices available | grep -F "$1 (" | head -1 | grep -oE '[0-9A-F-]{36}')
+  local udid=$1   # a device name or a UDID
+  [[ $udid =~ '^[0-9A-F-]{36}$' ]] || udid=$(xcrun simctl list devices available | grep -F "$1 (" | head -1 | grep -oE '[0-9A-F-]{36}')
   xcrun simctl boot "$udid" 2>/dev/null || true
   xcrun simctl bootstatus "$udid" -b >/dev/null
   xcrun simctl status_bar "$udid" override --time 9:41 --batteryState charged --batteryLevel 100 \
@@ -107,14 +116,15 @@ prepare() { # device-name → udid on stdout
 echo "iPhone ($PHONE):"
 P=$(prepare "$PHONE")
 shoot $P terminal  _warmup.png 6; rm -f "$OUT/_warmup.png"   # first keyboard shows an iOS tip
-shoot $P terminal  iphone-1-terminal.png 9
-shoot $P sidebar   iphone-2-sessions.png 7
-KEEPKB=1 shoot $P split iphone-3-split.png 9
-shoot $P keys      iphone-4-keys.png 4
-shoot $P settings  iphone-5-settings.png 4
-shoot $P editor    iphone-6-host-editor.png 4
-shoot $P hostkey   iphone-7-host-key.png 6
+shoot $P terminal  $PREFIX-1-terminal.png 9
+shoot $P sidebar   $PREFIX-2-sessions.png 7
+KEEPKB=1 shoot $P split $PREFIX-3-split.png 9
+shoot $P keys      $PREFIX-4-keys.png 4
+shoot $P settings  $PREFIX-5-settings.png 4
+shoot $P editor    $PREFIX-6-host-editor.png 4
+shoot $P hostkey   $PREFIX-7-host-key.png 6
 
+if [[ -z ${TERN_SKIP_PAD:-} ]]; then
 echo "iPad ($PAD):"
 D=$(prepare "$PAD")
 shoot $D terminal  _warmup.png 6; rm -f "$OUT/_warmup.png"
@@ -122,5 +132,6 @@ shoot $D split     ipad-1-split.png 10
 shoot $D terminal  ipad-2-terminal.png 9
 shoot $D settings  ipad-3-settings.png 4
 shoot $D keys      ipad-4-keys.png 4
+fi
 
 echo "Saved to $OUT"
