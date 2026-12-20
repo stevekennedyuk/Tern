@@ -21,3 +21,4 @@ Android/.idea/
 # Never commit real keys
 id_*
 /screenshots/
+__pycache__/
