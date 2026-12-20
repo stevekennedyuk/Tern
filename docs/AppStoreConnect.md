@@ -126,9 +126,26 @@ Tern needs an SSH server to show anything beyond setup, and App Review usually e
 | iPhone 6.3" (1206 × 2622) | 7 |
 | iPad 13" (2064 × 2752) | 4 |
 
-The iPhone Duo sets have to be uploaded by hand in App Store Connect, because the API has no Duo display types yet:
-- Inner screen: 2007 × 2853 portrait, or 2853 × 2007 landscape.
-- Outer screen: 1398 × 2034.
+The iPhone Duo screenshots, preview videos, and header and search artwork go through the Asset Library API. The API has a placement for each of them, including `IPHONE_DUO_PROFILE`. All of them were uploaded and placed on version 1.0 on 20 Dec 2026:
+
+| Placement | Group | Files |
+|---|---|---|
+| iPhone Duo screenshots | `IPHONE_DUO_PROFILE` | 10: `duo-open-*`, `duo-book-*` and `duo-closed-*` |
+| App preview, iPhone 6.9" | `IPHONE_DYNAMIC_ISLAND_LARGE_PROFILE` | `Tern-preview-iPhone-886x1920.mp4` |
+| App preview, iPad 13" | `IPAD_13_PROFILE` | `Tern-preview-iPad-1200x1600.mp4` |
+| Product page header | `DEFAULT_PROFILE` | `promo/header_3840x1646.png` |
+| Search results | `DEFAULT_PROFILE` | `promo/search_3840x2560.png` |
+
+```sh
+export ASC_KEY_ID=… ASC_ISSUER_ID=…
+python3 tools/appstore/asc.py metadata docs/appstore-metadata.json      # store text, URLs, categories, copyright, build
+python3 tools/appstore/asc.py place PRODUCT_PAGE_HEADER_ASSET DEFAULT_PROFILE screenshots/promo/header_3840x1646.png --replace
+python3 tools/appstore/asc.py place APP_STORE_SEARCH_RESULTS_ASSET DEFAULT_PROFILE screenshots/promo/search_3840x2560.png --replace
+python3 tools/appstore/asc.py place APP_PREVIEW IPHONE_DYNAMIC_ISLAND_LARGE_PROFILE screenshots/Tern-preview-iPhone-886x1920.mp4 --replace
+python3 tools/appstore/asc.py placements                                 # check what is placed
+```
+
+Preview videos are recorded with `TERN_VIDEO=1 tools/screenshots/take-screenshots.sh`.
 
 ## Product page header, search results and social (`screenshots/promo/`)
 
@@ -149,6 +166,6 @@ Regenerate with `python3 tools/appstore/make_promo.py`. Upload under **Product P
 ## Still to do before submitting
 
 1. Untick France under Pricing and Availability (encryption declaration).
-2. Upload the Duo screenshots by hand.
+2. Answer the age rating questions and fill in App Review contact details in App Store Connect.
 3. Publish `Website/tern/` to nettek.uk/tern/.
 4. Create the demo SSH account for App Review.
