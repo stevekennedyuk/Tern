@@ -4,6 +4,8 @@ A fast, no-frills SSH terminal for iPhone, iPad and the foldable iPhone Duo, wit
 
 <img src="iOS/Tern/Assets.xcassets/AppIcon.appiconset/AppIcon.png" width="96" alt="Tern icon">
 
+**Beta:** join on TestFlight at https://testflight.apple.com/join/7SEwtqcV
+
 ## Features (iOS / iPadOS)
 
 - **Modern terminal**: xterm-256color with truecolor, mouse reporting, OSC 52 clipboard, OSC 8 hyperlinks and window titles (via [SwiftTerm](https://github.com/migueldeicaza/SwiftTerm)). Includes iTerm2-style themes: Tern Dark/Light, Solarized, Dracula, Nord and Gruvbox.
