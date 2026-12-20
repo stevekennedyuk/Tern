@@ -1,0 +1,14 @@
+{
+  "review": {
+    "contactFirstName": "Steve",
+    "contactLastName": "Karmeinsky",
+    "contactPhone": "+447775755503",
+    "contactEmail": "steve@gbnet.net",
+    "demoAccountRequired": false,
+    "notes": "Tern is an SSH client: it connects to SSH servers that the user owns or administers. No account with us is needed. To test: tap +, enter an SSH server you can reach (host, port 22, user name), tap Save, then tap the server and enter the password when asked. Keys > + > Generate New Key creates an Ed25519 key; Copy Public Key shows the line that goes into ~/.ssh/authorized_keys. Two sessions can be shown side by side with the split button or Cmd-D. Nothing is sent to the developer; all connections go directly to the server entered, and keys and saved hosts sync only through the user's own iCloud."
+  },
+  "ageRating": "none",
+  "contentRights": "DOES_NOT_USE_THIRD_PARTY_CONTENT",
+  "free": true,
+  "excludeTerritories": ["FRA"]
+}

@@ -18,6 +18,7 @@ Commands:
       group: IPHONE_DYNAMIC_ISLAND_LARGE_PROFILE (6.9"), IPAD_13_PROFILE, IPHONE_DUO_PROFILE,
              DEFAULT_PROFILE (header and search results)
   asc.py placements                   lists what is placed on the editable version
+  asc.py listing <file.json>          App Review details, age rating, content rights, free price, availability
 
 Set ASC_BUNDLE_ID to work on another app (default uk.nettek.Tern).
 """
@@ -262,6 +263,92 @@ def placements():
                   + (f"  {a.get('stateDetails')}" if a.get("stateDetails") else ""))
 
 
+# ---------------------------------------------------------------- listing: review, age rating, price, availability
+AGE_NONE = {k: "NONE" for k in (
+    "alcoholTobaccoOrDrugUseOrReferences", "contests", "gamblingSimulated", "gunsOrOtherWeapons",
+    "medicalOrTreatmentInformation", "profanityOrCrudeHumor", "sexualContentGraphicAndNudity",
+    "sexualContentOrNudity", "horrorOrFearThemes", "matureOrSuggestiveThemes", "violenceCartoonOrFantasy",
+    "violenceRealisticProlongedGraphicOrSadistic", "violenceRealistic")}
+AGE_NONE.update({k: False for k in (
+    "advertising", "datingAndRelationships", "gambling", "healthOrWellnessTopics", "lootBox", "messagingAndChat",
+    "parentalControls", "ageAssurance", "sharedLocation", "socialMedia", "socialMediaAgeRestricted",
+    "unrestrictedWebAccess", "userGeneratedContent")})
+
+
+def all_pages(path):
+    out = []
+    while path:
+        r = call("GET", path)
+        out += r["data"]
+        path = r.get("links", {}).get("next")
+    return out
+
+
+def listing(path):
+    """Applies docs/appstore-listing.json: App Review details, age rating ("none" = no to everything),
+    content rights, a free price, and availability (all territories except excludeTerritories)."""
+    m = json.loads(Path(path).read_text())
+    aid, name = app_id()
+    v = editable_version(aid)
+    print(f"{name} {v['attributes']['versionString']}")
+    if "review" in m:
+        attrs = m["review"]
+        cur = call("GET", f"/v1/appStoreVersions/{v['id']}/appStoreReviewDetail").get("data")
+        if cur:
+            call("PATCH", f"/v1/appStoreReviewDetails/{cur['id']}", {"data": {"type": "appStoreReviewDetails",
+                 "id": cur["id"], "attributes": attrs}})
+        else:
+            call("POST", "/v1/appStoreReviewDetails", {"data": {"type": "appStoreReviewDetails", "attributes": attrs,
+                 "relationships": {"appStoreVersion": {"data": {"type": "appStoreVersions", "id": v["id"]}}}}})
+        print("  App Review details")
+    if m.get("ageRating"):
+        attrs = dict(AGE_NONE) if m["ageRating"] == "none" else m["ageRating"]
+        infos = call("GET", f"/v1/apps/{aid}/appInfos")["data"]
+        info = next((i for i in infos if i["attributes"].get("appStoreState") != "READY_FOR_SALE"), infos[0])
+        decl = call("GET", f"/v1/appInfos/{info['id']}/ageRatingDeclaration")["data"]
+        call("PATCH", f"/v1/ageRatingDeclarations/{decl['id']}", {"data": {"type": "ageRatingDeclarations",
+             "id": decl["id"], "attributes": attrs}})
+        print("  age rating")
+    if "contentRights" in m:
+        call("PATCH", f"/v1/apps/{aid}", {"data": {"type": "apps", "id": aid,
+             "attributes": {"contentRightsDeclaration": m["contentRights"]}}})
+        print(f"  content rights: {m['contentRights']}")
+    if m.get("free"):
+        has = None
+        try:
+            has = call("GET", f"/v1/apps/{aid}/appPriceSchedule?include=manualPrices").get("included")
+        except SystemExit:
+            pass
+        if not has:
+            free = next(p for p in all_pages(f"/v1/apps/{aid}/appPricePoints?filter[territory]=USA&limit=200")
+                        if float(p["attributes"]["customerPrice"]) == 0)
+            call("POST", "/v1/appPriceSchedules", {"data": {"type": "appPriceSchedules", "relationships": {
+                "app": {"data": {"type": "apps", "id": aid}},
+                "baseTerritory": {"data": {"type": "territories", "id": "USA"}},
+                "manualPrices": {"data": [{"type": "appPrices", "id": "${free}"}]}}},
+                "included": [{"type": "appPrices", "id": "${free}", "attributes": {"startDate": None},
+                              "relationships": {"appPricePoint": {"data": {"type": "appPricePoints", "id": free["id"]}}}}]})
+            print("  price: free")
+        else:
+            print("  price: already set, left alone")
+    if "excludeTerritories" in m:
+        excl = set(m["excludeTerritories"])
+        terrs = [t["id"] for t in all_pages("/v1/territories?limit=200")]
+        try:
+            call("GET", f"/v1/apps/{aid}/appAvailabilityV2")
+            print("  availability: already set, change it in App Store Connect")
+        except SystemExit:
+            inc = [{"type": "territoryAvailabilities", "id": f"${{{t}}}", "attributes": {"available": t not in excl},
+                    "relationships": {"territory": {"data": {"type": "territories", "id": t}}}} for t in terrs]
+            call("POST", "/v2/appAvailabilities", {"data": {"type": "appAvailabilities",
+                "attributes": {"availableInNewTerritories": m.get("availableInNewTerritories", True)},
+                "relationships": {"app": {"data": {"type": "apps", "id": aid}},
+                                  "territoryAvailabilities": {"data": [{"type": "territoryAvailabilities", "id": i["id"]} for i in inc]}}},
+                "included": inc})
+            print(f"  availability: {len(terrs) - len(excl & set(terrs))} of {len(terrs)} territories"
+                  + (f" (not {', '.join(sorted(excl))})" if excl else ""))
+
+
 if __name__ == "__main__":
     args = [a for a in sys.argv[1:] if not a.startswith("--")]
     replace = "--replace" in sys.argv
@@ -274,6 +361,8 @@ if __name__ == "__main__":
         metadata(args[1])
     elif cmd == "place" and len(args) > 3:
         place(args[1], args[2], args[3:], replace=replace)
+    elif cmd == "listing" and len(args) > 1:
+        listing(args[1])
     elif cmd == "placements":
         placements()
     else:
