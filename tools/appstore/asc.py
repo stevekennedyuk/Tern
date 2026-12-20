@@ -196,7 +196,7 @@ def metadata(path):
         call("PATCH", f"/v1/appInfos/{info['id']}", {"data": {"type": "appInfos", "id": info["id"], "relationships": rel}})
         print(f"  categories: {', '.join(m[k] for k in rel)}")
     for loc in call("GET", f"/v1/appInfos/{info['id']}/appInfoLocalizations")["data"]:
-        attrs = {k: m[k] for k in ("subtitle", "privacyPolicyUrl") if k in m}
+        attrs = {k: m[k] for k in ("name", "subtitle", "privacyPolicyUrl") if k in m}
         call("PATCH", f"/v1/appInfoLocalizations/{loc['id']}",
              {"data": {"type": "appInfoLocalizations", "id": loc["id"], "attributes": attrs}})
         print(f"  {loc['attributes']['locale']}: {', '.join(attrs)}")
