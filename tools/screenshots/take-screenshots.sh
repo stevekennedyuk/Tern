@@ -77,6 +77,19 @@ exec vim -n -u NONE -N -c 'filetype on' -c 'syntax on' -c 'set number nowrap t_C
   -c 'colorscheme habamax' -c 'set ft=swift' +'/func start' -c 'normal zt' \
   iOS/TernKit/Sources/TernKit/SSHShellSession.swift
 SH
+cat > "$WORK/bin/demo-video" <<'SH'
+#!/bin/bash
+# App Store preview: types a few commands at a natural pace.
+P=$'\e[1;32msteve@build\e[0m:\e[1;34m~/tern\e[0m \e[35mmain\e[0m $ '
+t() { printf '%s' "$P"; sleep 0.6; local s=$1 i; for ((i=0; i<${#s}; i++)); do printf '%s' "${s:i:1}"; sleep 0.05; done; sleep 0.35; echo; }
+clear; sleep 1.2
+t "git log --oneline --graph -5"; git --no-pager log --graph --oneline --decorate --color=always -5
+t "ls"; ls -G
+t "uptime"; uptime
+t "wc -l iOS/TernKit/Sources/TernKit/*.swift | tail -5"; wc -l iOS/TernKit/Sources/TernKit/*.swift | tail -5
+t "git status -sb"; git -c color.status=always status -sb | head -4
+SH
+
 chmod +x "$WORK/shell.sh" "$WORK/bin/"*
 
 /usr/sbin/sshd -f "$WORK/sshd_config" -E "$WORK/sshd.log"
@@ -112,6 +125,36 @@ prepare() { # device-name → udid on stdout
   xcrun simctl install "$udid" "$APP"
   echo "$udid"
 }
+
+# --- App Store previews (TERN_VIDEO=1) ------------------------------------------
+record() { # device file.mov seconds
+  local dev=$1 mov=$2 secs=${3:-30}
+  xcrun simctl terminate "$dev" $BUNDLE 2>/dev/null || true
+  xcrun simctl io "$dev" recordVideo --codec=h264 --force "$mov" >/dev/null 2>&1 &
+  local rec=$!
+  sleep 1.5
+  SIMCTL_CHILD_TERN_DEMO=video SIMCTL_CHILD_TERN_DEMO_KEY=$WORK/client_ed25519 \
+  SIMCTL_CHILD_TERN_DEMO_HOSTKEY="$HOSTKEY" SIMCTL_CHILD_TERN_DEMO_USER=$(whoami) \
+  SIMCTL_CHILD_TERN_DEMO_PORT=$PORT xcrun simctl launch "$dev" $BUNDLE >/dev/null
+  sleep $secs
+  kill -INT $rec; wait $rec 2>/dev/null || true
+}
+if [[ -n ${TERN_VIDEO:-} ]]; then
+  ENC=$REPO/tools/preview/encode-preview.sh
+  echo "iPhone preview ($PHONE):"
+  P=$(prepare "$PHONE")
+  shoot $P terminal _warmup.png 6; rm -f "$OUT/_warmup.png"
+  record $P /tmp/tern-iphone.mov 28
+  $ENC /tmp/tern-iphone.mov "$OUT/Tern-preview-iPhone-886x1920.mp4" 886x1920 3.6 19
+  if [[ -z ${TERN_SKIP_PAD:-} ]]; then
+    echo "iPad preview ($PAD):"
+    D=$(prepare "$PAD")
+    shoot $D terminal _warmup.png 6; rm -f "$OUT/_warmup.png"
+    record $D /tmp/tern-ipad.mov 28
+    $ENC /tmp/tern-ipad.mov "$OUT/Tern-preview-iPad-1200x1600.mp4" 1200x1600 3.6 19
+  fi
+  exit 0
+fi
 
 echo "iPhone ($PHONE):"
 P=$(prepare "$PHONE")

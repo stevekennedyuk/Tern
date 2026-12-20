@@ -5,7 +5,8 @@ import TernKit
 /// Debug-only demo setup used to take App Store screenshots (see tools/screenshots).
 /// Never compiled into Release builds. Driven by the launch environment:
 ///
-/// - `TERN_DEMO`: which screen to show: sidebar, terminal, split, keys, settings, editor, hostkey
+/// - `TERN_DEMO`: which screen to show: sidebar, terminal, split, keys, settings, editor, hostkey,
+///   or `video` for the App Store preview (a typed session, then a second session split beside it)
 /// - `TERN_DEMO_KEY`: path to an OpenSSH private key accepted by the demo server
 /// - `TERN_DEMO_HOSTKEY`: the demo server's host key line, pre-trusted (except for `hostkey`)
 /// - `TERN_DEMO_USER`, `TERN_DEMO_PORT`: login for the demo server (localhost)
@@ -45,7 +46,8 @@ enum DemoMode {
         let now = Date()
         model.hosts.value = [
             HostProfile(id: buildID, name: "Build server", hostname: "localhost", port: port, username: user,
-                        authMethod: .key, keyID: keyID, startupCommand: "demo-welcome", lastConnected: now),
+                        authMethod: .key, keyID: keyID, startupCommand: screen == "video" ? "demo-video" : "demo-welcome",
+                        lastConnected: now),
             HostProfile(id: reviewID, name: "Code review", hostname: "localhost", port: port, username: user,
                         authMethod: .key, keyID: keyID, startupCommand: "demo-editor", themeID: nil,
                         lastConnected: now.addingTimeInterval(-60)),
@@ -74,13 +76,20 @@ enum DemoMode {
             model.open(hosts[0])
             model.open(hosts[1])
             model.activeSessionID = nil
+        case "video":
+            model.open(hosts[0])
+            DispatchQueue.main.asyncAfter(deadline: .now() + 14) {
+                model.manualSplit = true
+                model.open(hosts[1], inPane: 1)
+            }
         case "editor":
             model.editingHost = hosts[2]
         default:
             break // keys / settings are presented by RootView
         }
         if (env["TERN_DEMO_KEYBOARD"] ?? "").isEmpty {
-            for delay in [3.0, 5.0, 7.0] {
+            let delays = screen == "video" ? [1.0, 2.0, 3.0, 5.0, 7.0, 14.3, 15.0, 16.0, 18.0, 22.2, 23.0] : [3.0, 5.0, 7.0]
+            for delay in delays {
                 DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
                     for case let scene as UIWindowScene in UIApplication.shared.connectedScenes {
                         scene.windows.forEach { $0.endEditing(true) }
