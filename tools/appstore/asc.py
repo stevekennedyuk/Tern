@@ -11,6 +11,15 @@ Commands:
   asc.py screenshots <folder>         upload a screenshots folder (see the zip README)
       Sub-folders are matched to display types by their pixel size. A set that
       already has screenshots is left alone unless --replace is given.
+  asc.py metadata <file.json>         store text, URLs, categories and copyright (docs/appstore-metadata.json)
+  asc.py place <type> <group> <files...> [--replace]
+      Uploads to the Asset Library and places the files, in order, on the editable version.
+      type:  APP_SCREENSHOT, APP_PREVIEW, PRODUCT_PAGE_HEADER_ASSET, APP_STORE_SEARCH_RESULTS_ASSET
+      group: IPHONE_DYNAMIC_ISLAND_LARGE_PROFILE (6.9"), IPAD_13_PROFILE, IPHONE_DUO_PROFILE,
+             DEFAULT_PROFILE (header and search results)
+  asc.py placements                   lists what is placed on the editable version
+
+Set ASC_BUNDLE_ID to work on another app (default uk.nettek.Tern).
 """
 import hashlib, json, os, ssl, sys, time, urllib.error, urllib.request
 from pathlib import Path
@@ -24,7 +33,7 @@ if not os.environ.get("SSL_CERT_FILE") and not ssl.create_default_context().get_
     _ctx = ssl.create_default_context(cafile="/etc/ssl/cert.pem")
     urllib.request.install_opener(urllib.request.build_opener(urllib.request.HTTPSHandler(context=_ctx)))
 
-BUNDLE_ID = "uk.nettek.Tern"
+BUNDLE_ID = os.environ.get("ASC_BUNDLE_ID", "uk.nettek.Tern")
 API = "https://api.appstoreconnect.apple.com"
 
 # Pixel size -> App Store Connect screenshot display type
@@ -143,11 +152,129 @@ def screenshots(folder, replace=False):
         print(f"  {state:10} {name}" + (f"  {errors}" if errors else ""))
 
 
+# ---------------------------------------------------------------- metadata
+def editable_version(aid):
+    versions = call("GET", f"/v1/apps/{aid}/appStoreVersions?filter[platform]=IOS")["data"]
+    for v in versions:
+        if v["attributes"]["appStoreState"] in ("PREPARE_FOR_SUBMISSION", "DEVELOPER_REJECTED", "REJECTED",
+                                                "METADATA_REJECTED"):
+            return v
+    sys.exit("No editable App Store version found")
+
+
+def metadata(path):
+    """Applies a JSON file of store text, URLs, categories and copyright to the editable version."""
+    m = json.loads(Path(path).read_text())
+    aid, name = app_id()
+    v = editable_version(aid)
+    vid = v["id"]
+    print(f"{name} {v['attributes']['versionString']}")
+    if "copyright" in m:
+        call("PATCH", f"/v1/appStoreVersions/{vid}", {"data": {"type": "appStoreVersions", "id": vid,
+             "attributes": {"copyright": m["copyright"]}}})
+        print("  copyright")
+    if not call("GET", f"/v1/appStoreVersions/{vid}/build").get("data"):
+        builds = call("GET", f"/v1/builds?filter[app]={aid}&filter[preReleaseVersion.version]="
+                             f"{v['attributes']['versionString']}&filter[processingState]=VALID&sort=-uploadedDate&limit=1")["data"]
+        if builds:
+            call("PATCH", f"/v1/appStoreVersions/{vid}/relationships/build",
+                 {"data": {"type": "builds", "id": builds[0]["id"]}})
+            print(f"  build {builds[0]['attributes']['version']} attached")
+    keys = ("description", "keywords", "promotionalText", "supportUrl", "marketingUrl", "whatsNew")
+    for loc in call("GET", f"/v1/appStoreVersions/{vid}/appStoreVersionLocalizations")["data"]:
+        attrs = {k: m[k] for k in keys if k in m}
+        call("PATCH", f"/v1/appStoreVersionLocalizations/{loc['id']}",
+             {"data": {"type": "appStoreVersionLocalizations", "id": loc["id"], "attributes": attrs}})
+        print(f"  {loc['attributes']['locale']}: {', '.join(attrs)}")
+    infos = call("GET", f"/v1/apps/{aid}/appInfos")["data"]
+    info = next((i for i in infos if i["attributes"].get("appStoreState") != "READY_FOR_SALE"), infos[0])
+    rel = {}
+    for k in ("primaryCategory", "secondaryCategory"):
+        if k in m:
+            rel[k] = {"data": {"type": "appCategories", "id": m[k]}}
+    if rel:
+        call("PATCH", f"/v1/appInfos/{info['id']}", {"data": {"type": "appInfos", "id": info["id"], "relationships": rel}})
+        print(f"  categories: {', '.join(m[k] for k in rel)}")
+    for loc in call("GET", f"/v1/appInfos/{info['id']}/appInfoLocalizations")["data"]:
+        attrs = {k: m[k] for k in ("subtitle", "privacyPolicyUrl") if k in m}
+        call("PATCH", f"/v1/appInfoLocalizations/{loc['id']}",
+             {"data": {"type": "appInfoLocalizations", "id": loc["id"], "attributes": attrs}})
+        print(f"  {loc['attributes']['locale']}: {', '.join(attrs)}")
+
+
+# ---------------------------------------------------------------- Asset Library placements
+def upload_library_asset(lib_id, f, category):
+    """Uploads an image or video to the app's Asset Library; returns (kind, id)."""
+    f = Path(f)
+    data = f.read_bytes()
+    kind = "appAssetLibraryVideos" if f.suffix.lower() in (".mp4", ".mov", ".m4v") else "appAssetLibraryImages"
+    res = call("POST", f"/v1/{kind}", {"data": {"type": kind,
+        "attributes": {"category": category, "fileName": f.name, "fileSize": len(data), "referenceName": f.stem},
+        "relationships": {"assetLibrary": {"data": {"type": "appAssetLibraries", "id": lib_id}}}}})["data"]
+    for op in res["attributes"].get("uploadOperations") or []:
+        part = data[op["offset"]:op["offset"] + op["length"]]
+        req = urllib.request.Request(op["url"], data=part, method=op["method"],
+                                     headers={h["name"]: h["value"] for h in op["requestHeaders"]})
+        urllib.request.urlopen(req).read()
+    call("PATCH", f"/v1/{kind}/{res['id']}", {"data": {"type": kind, "id": res["id"], "attributes": {"uploaded": True}}})
+    return kind, res["id"]
+
+
+def place(placement_type, group, files, replace=False):
+    """Uploads files to the Asset Library and places them, in order, on every localization of the
+    editable version. placement_type: APP_SCREENSHOT, APP_PREVIEW, PRODUCT_PAGE_HEADER_ASSET,
+    APP_STORE_SEARCH_RESULTS_ASSET. group: e.g. IPHONE_DUO_PROFILE, IPAD_13_PROFILE, DEFAULT_PROFILE."""
+    aid, name = app_id()
+    vid = editable_version(aid)["id"]
+    lib = call("GET", f"/v1/apps/{aid}/assetLibrary")["data"]["id"]
+    category = "CREATIVE_ASSETS" if placement_type in ("PRODUCT_PAGE_HEADER_ASSET", "APP_STORE_SEARCH_RESULTS_ASSET") \
+        else "APP_SCREENSHOTS_AND_PREVIEWS"
+    assets = [upload_library_asset(lib, f, category) for f in files]
+    print(f"{name}: uploaded {len(assets)} file(s) to the Asset Library")
+    for loc in call("GET", f"/v1/appStoreVersions/{vid}/appStoreVersionLocalizations")["data"]:
+        lid = loc["id"]
+        existing = [p for p in call("GET", f"/v1/appStoreVersionLocalizations/{lid}/placements?limit=200")["data"]
+                    if p["attributes"].get("placementType") == placement_type
+                    and p["attributes"].get("placementGroup") == group]
+        if existing and not replace:
+            print(f"  {loc['attributes']['locale']} {placement_type}/{group}: already has {len(existing)}, left alone")
+            continue
+        for p in existing:
+            call("DELETE", f"/v1/appAssetLibraryPlacements/{p['id']}")
+        for kind, asset_id in assets:
+            rel_key = "video" if kind == "appAssetLibraryVideos" else "image"
+            call("POST", "/v1/appAssetLibraryPlacements", {"data": {"type": "appAssetLibraryPlacements",
+                "attributes": {"placementType": placement_type, "placementGroup": group},
+                "relationships": {rel_key: {"data": {"type": kind, "id": asset_id}},
+                                  "appStoreVersionLocalization": {"data": {"type": "appStoreVersionLocalizations", "id": lid}}}}})
+        print(f"  {loc['attributes']['locale']} {placement_type}/{group}: placed {len(assets)}")
+
+
+def placements():
+    """Lists what is placed on the editable version, with each placement's state."""
+    aid, name = app_id()
+    vid = editable_version(aid)["id"]
+    for loc in call("GET", f"/v1/appStoreVersions/{vid}/appStoreVersionLocalizations")["data"]:
+        print(f"{name} {loc['attributes']['locale']}")
+        for p in call("GET", f"/v1/appStoreVersionLocalizations/{loc['id']}/placements?limit=200")["data"]:
+            a = p["attributes"]
+            print(f"  {a.get('placementType'):32} {a.get('placementGroup'):38} {a.get('state')}"
+                  + (f"  {a.get('stateDetails')}" if a.get("stateDetails") else ""))
+
+
 if __name__ == "__main__":
-    cmd = sys.argv[1] if len(sys.argv) > 1 else "status"
+    args = [a for a in sys.argv[1:] if not a.startswith("--")]
+    replace = "--replace" in sys.argv
+    cmd = args[0] if args else "status"
     if cmd == "status":
         status()
-    elif cmd == "screenshots" and len(sys.argv) > 2:
-        screenshots(sys.argv[2], replace="--replace" in sys.argv)
+    elif cmd == "screenshots" and len(args) > 1:
+        screenshots(args[1], replace=replace)
+    elif cmd == "metadata" and len(args) > 1:
+        metadata(args[1])
+    elif cmd == "place" and len(args) > 3:
+        place(args[1], args[2], args[3:], replace=replace)
+    elif cmd == "placements":
+        placements()
     else:
         print(__doc__)
