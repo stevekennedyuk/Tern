@@ -125,9 +125,13 @@ struct KeyDetailView: View {
     }
 }
 
-private struct GenerateKeyView: View {
+/// Generates a key. Also used from the host editor, which passes `onAdded` to select the new key.
+struct GenerateKeyView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.dismiss) private var dismiss
+    private let onAdded: ((StoredKey) -> Void)?
+
+    init(onAdded: ((StoredKey) -> Void)? = nil) { self.onAdded = onAdded }
     @State private var name = "Tern Ed25519"
     @State private var algorithm: KeyAlgorithm = .ed25519
 
@@ -153,7 +157,9 @@ private struct GenerateKeyView: View {
                     Button("Generate") {
                         do {
                             let pair = try SSHKeyPair.generate(algorithm, comment: "tern@\(UIDevice.current.name)")
-                            model.addKey(pair, name: name.isEmpty ? algorithm.displayName : name)
+                            if let stored = model.addKey(pair, name: name.isEmpty ? algorithm.displayName : name) {
+                                onAdded?(stored)
+                            }
                             dismiss()
                         } catch {
                             model.errorMessage = error.localizedDescription
@@ -166,9 +172,14 @@ private struct GenerateKeyView: View {
     }
 }
 
-private struct ImportKeyView: View {
+/// Imports an OpenSSH private key, pasted into the text box or read from a file. Also used from
+/// the host editor, which passes `onAdded` to select the imported key.
+struct ImportKeyView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.dismiss) private var dismiss
+    private let onAdded: ((StoredKey) -> Void)?
+
+    init(onAdded: ((StoredKey) -> Void)? = nil) { self.onAdded = onAdded }
     @State private var name = ""
     @State private var text = ""
     @State private var error: String?
@@ -216,7 +227,9 @@ private struct ImportKeyView: View {
         do {
             let pair = try OpenSSHKeyFormat.parse(text)
             let label = name.isEmpty ? (pair.comment.isEmpty ? "Imported \(pair.algorithm.displayName)" : pair.comment) : name
-            model.addKey(pair, name: label)
+            if let stored = model.addKey(pair, name: label) {
+                onAdded?(stored)
+            }
             text = "" // don't keep the secret around in view state
             dismiss()
         } catch {

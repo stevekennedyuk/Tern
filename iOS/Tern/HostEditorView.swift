@@ -8,6 +8,8 @@ struct HostEditorView: View {
     @State var host: HostProfile
     @State private var password = ""
     @State private var portText = ""
+    @State private var showGenerateKey = false
+    @State private var showImportKey = false
 
     private var isNew: Bool { !model.hosts.value.contains { $0.id == host.id } }
 
@@ -40,7 +42,7 @@ struct HostEditorView: View {
                     }
                 }
 
-                Section("Authentication") {
+                Section {
                     Picker("Method", selection: $host.authMethod) {
                         Text("SSH key").tag(HostProfile.AuthMethod.key)
                         Text("Password").tag(HostProfile.AuthMethod.password)
@@ -48,9 +50,7 @@ struct HostEditorView: View {
                     .pickerStyle(.segmented)
 
                     if host.authMethod == .key {
-                        if model.keys.isEmpty {
-                            Button("Generate an Ed25519 key") { generateKey() }
-                        } else {
+                        if !model.keys.isEmpty {
                             Picker("Key", selection: $host.keyID) {
                                 Text("None").tag(UUID?.none)
                                 ForEach(model.keys) { key in
@@ -58,9 +58,21 @@ struct HostEditorView: View {
                                 }
                             }
                         }
+                        Button { showGenerateKey = true } label: {
+                            Label("Generate New Key…", systemImage: "sparkles")
+                        }
+                        Button { showImportKey = true } label: {
+                            Label("Import Existing Key…", systemImage: "square.and.arrow.down")
+                        }
                     } else {
                         SecureField("Password (leave blank to be asked)", text: $password)
                             .textContentType(.password)
+                    }
+                } header: {
+                    Text("Authentication")
+                } footer: {
+                    if host.authMethod == .key {
+                        Text("Import a key you already use by pasting it (for example the contents of ~/.ssh/id_ed25519) or choosing the file. Ed25519 and ECDSA keys are supported.")
                     }
                 }
 
@@ -87,6 +99,12 @@ struct HostEditorView: View {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) { Button("Save", action: save).disabled(!candidate.isValid) }
             }
+            .sheet(isPresented: $showGenerateKey) {
+                GenerateKeyView { host.keyID = $0.id }
+            }
+            .sheet(isPresented: $showImportKey) {
+                ImportKeyView { host.keyID = $0.id }
+            }
             .onAppear {
                 portText = String(host.port)
                 if host.authMethod == .key, host.keyID == nil { host.keyID = model.keys.first?.id }
@@ -112,11 +130,5 @@ struct HostEditorView: View {
             PasswordVault.set(nil, for: h.id)
         }
         dismiss()
-    }
-
-    private func generateKey() {
-        guard let pair = try? SSHKeyPair.generate(.ed25519, comment: "tern@\(UIDevice.current.name)"),
-              let stored = model.addKey(pair, name: "Tern Ed25519") else { return }
-        host.keyID = stored.id
     }
 }
