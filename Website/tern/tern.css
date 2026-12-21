@@ -1,0 +1,141 @@
+/* Tern SSH — nettek.uk/tern/
+   Palette from the app icon: a tern against a navy night sky, with a green shell prompt. */
+:root {
+  --sky: #eaf1fb;
+  --sky-deep: #dde8f6;
+  --ink: #0e1b34;
+  --ink-soft: #3b4a66;
+  --night: #0b1730;
+  --night-text: #c9d7ec;
+  --tern: #2f6bd3;
+  --tern-dark: #2556ad;
+  --prompt: #7fd45f;
+  --mist: #c9d7ec;
+  --sans: "IBM Plex Sans", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+  --measure: 38rem;
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }
+body { margin: 0; background: var(--sky); color: var(--ink); font: 400 1.0625rem/1.6 var(--sans); -webkit-font-smoothing: antialiased; }
+img { display: block; max-width: 100%; height: auto; }
+a { color: var(--tern); text-underline-offset: 0.18em; }
+a:hover { color: var(--tern-dark); }
+:focus-visible { outline: 3px solid var(--tern); outline-offset: 3px; border-radius: 3px; }
+code, kbd { font-family: var(--mono); font-size: 0.9em; }
+code { background: var(--sky-deep); padding: 0.05em 0.35em; border-radius: 4px; }
+kbd { display: inline-block; min-width: 1.9em; text-align: center; padding: 0.05em 0.4em; border: 1px solid var(--mist); border-bottom-width: 2px; border-radius: 6px; background: #fff; color: var(--ink); }
+
+.wrap { width: min(72rem, 100% - 3rem); margin-inline: auto; }
+.skip { position: absolute; left: -999px; top: 0; background: var(--ink); color: #fff; padding: 0.5rem 1rem; z-index: 10; }
+.skip:focus { left: 1rem; }
+
+/* header */
+header.site { border-bottom: 1px solid var(--mist); }
+.bar { display: flex; align-items: center; justify-content: space-between; gap: 1.5rem; padding-block: 0.9rem; }
+.brand { display: flex; align-items: center; gap: 0.6rem; color: var(--ink); text-decoration: none; font-weight: 600; font-size: 1.05rem; }
+.brand img { border-radius: 8px; }
+header nav { display: flex; gap: 1.4rem; flex-wrap: wrap; }
+header nav a { color: var(--ink-soft); text-decoration: none; font-weight: 500; font-size: 0.95rem; }
+header nav a:hover { color: var(--tern); }
+
+/* hero: the command is the headline */
+.hero { padding-block: clamp(3rem, 8vw, 6.5rem) clamp(2.5rem, 6vw, 4.5rem); }
+.cmd {
+  margin: 0 0 clamp(1.5rem, 4vw, 2.5rem);
+  font: 500 clamp(2.1rem, 7.4vw, 6.2rem)/1.05 var(--mono);
+  letter-spacing: -0.035em;
+  color: var(--ink);
+  white-space: nowrap;
+}
+.cmd .prompt { color: var(--prompt); margin-right: 0.15em; -webkit-text-stroke: 0.01em var(--night); }
+.caret { display: inline-block; width: 0.55em; height: 0.95em; margin-left: 0.08em; vertical-align: -0.12em; background: var(--prompt); animation: blink 1.1s steps(1) infinite; }
+@keyframes blink { 50% { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .caret { animation: none; } }
+
+.hero-text { max-width: var(--measure); }
+h1 { font-size: clamp(1.35rem, 2.6vw, 1.75rem); line-height: 1.3; font-weight: 600; margin: 0 0 0.9rem; letter-spacing: -0.01em; }
+.lead { font-size: 1.125rem; color: var(--ink-soft); margin: 0 0 1.8rem; }
+.actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.9rem 1.4rem; margin: 0; }
+.button { display: inline-block; background: var(--tern); color: #fff; text-decoration: none; font-weight: 600; padding: 0.8rem 1.4rem; border-radius: 10px; }
+.button:hover { background: var(--tern-dark); color: #fff; }
+.soon { color: var(--ink-soft); font-size: 0.95rem; }
+
+/* the app itself, on the night sky */
+.screens { background: var(--night); color: var(--night-text); padding-block: clamp(2.5rem, 6vw, 4.5rem); }
+.shelf { display: grid; grid-template-columns: 1fr 1.55fr 1fr; gap: clamp(1rem, 3vw, 2.5rem); align-items: end; }
+.device { margin: 0; }
+.device img { border-radius: 26px; border: 6px solid #1d2a45; background: #000; box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45); }
+.device.tablet img { border-radius: 22px; }
+.device figcaption { margin-top: 0.9rem; font-size: 0.95rem; }
+
+/* features: a plain two-column list, divided by rules */
+.section { padding-block: clamp(3rem, 7vw, 5rem); }
+h2 { font-size: clamp(1.6rem, 3.2vw, 2.2rem); line-height: 1.2; font-weight: 600; letter-spacing: -0.015em; margin: 0 0 1.6rem; }
+.intro { max-width: var(--measure); color: var(--ink-soft); margin: -0.6rem 0 1.6rem; }
+.features { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: clamp(2rem, 5vw, 4.5rem); margin: 0; }
+.features > div { border-top: 1px solid var(--mist); padding-block: 1.2rem 1.5rem; }
+.features dt { font-weight: 600; font-size: 1.1rem; margin-bottom: 0.35rem; }
+.features dd { margin: 0; color: var(--ink-soft); max-width: var(--measure); }
+
+/* keys and Duo: text beside one screen */
+.split { background: #fff; border-block: 1px solid var(--mist); }
+.twocol { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: clamp(2rem, 6vw, 5rem); align-items: center; }
+.twocol.rev { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); }
+.copy p { max-width: var(--measure); color: var(--ink-soft); }
+.copy p.note { font-size: 0.95rem; border-left: 3px solid var(--prompt); padding-left: 0.9rem; }
+.device.single { max-width: 19rem; justify-self: center; }
+.duo { background: var(--night); color: var(--night-text); padding-block: clamp(3rem, 7vw, 5rem); }
+.duo h2 { color: #fff; }
+.duo .copy p { color: var(--night-text); }
+.duo-frame img { border-radius: 20px; }
+
+/* shortcuts */
+table.keys { border-collapse: collapse; width: 100%; max-width: 34rem; }
+table.keys td { padding: 0.6rem 0; border-top: 1px solid var(--mist); vertical-align: middle; }
+table.keys tr:last-child td { border-bottom: 1px solid var(--mist); }
+table.keys td:first-child { width: 12rem; white-space: nowrap; }
+
+/* support */
+.support { background: var(--sky-deep); }
+.faq { max-width: 46rem; border-top: 1px solid var(--mist); }
+.faq details { border-bottom: 1px solid var(--mist); }
+.faq summary { cursor: pointer; list-style: none; padding: 1rem 2rem 1rem 0; font-weight: 600; position: relative; }
+.faq summary::-webkit-details-marker { display: none; }
+.faq summary::after { content: "+"; position: absolute; right: 0.2rem; top: 0.85rem; font: 500 1.3rem/1 var(--mono); color: var(--tern); transition: transform 0.2s ease; }
+.faq details[open] summary::after { transform: rotate(45deg); }
+@media (prefers-reduced-motion: reduce) { .faq summary::after { transition: none; } }
+.faq details p { margin: 0 0 1.1rem; color: var(--ink-soft); max-width: var(--measure); }
+.contact { margin-top: 1.8rem; }
+.privacy-note p { max-width: var(--measure); color: var(--ink-soft); }
+
+/* footer */
+footer.site { background: var(--night); color: var(--night-text); padding-block: 2.2rem; }
+footer.site a { color: #fff; }
+.foot p { margin: 0 0 0.5rem; }
+.foot p a + a { margin-left: 1.2rem; }
+.foot .small { font-size: 0.85rem; opacity: 0.8; margin-top: 1rem; }
+
+/* privacy page */
+.policy { padding-block: clamp(2.5rem, 6vw, 4.5rem); }
+.policy h1 { font-size: clamp(2rem, 4.5vw, 3rem); margin-bottom: 0.4rem; }
+.policy .updated { color: var(--ink-soft); margin: 0 0 2rem; }
+.policy h2 { font-size: 1.3rem; margin: 2.2rem 0 0.6rem; }
+.policy p { max-width: var(--measure); color: var(--ink-soft); }
+.policy .summary { font-size: 1.15rem; color: var(--ink); border-left: 3px solid var(--prompt); padding-left: 1rem; max-width: var(--measure); }
+
+@media (max-width: 860px) {
+  .shelf { grid-template-columns: 1fr 1fr; }
+  .shelf .tablet { grid-column: 1 / -1; order: -1; }
+  .features { grid-template-columns: 1fr; }
+  .twocol, .twocol.rev { grid-template-columns: 1fr; }
+  .device.single { max-width: 16rem; }
+}
+@media (max-width: 520px) {
+  header nav { gap: 1rem; }
+  header nav a { font-size: 0.9rem; }
+  .cmd { white-space: normal; }
+  table.keys td:first-child { width: 9rem; }
+}

@@ -3,102 +3,192 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Tern SSH – NetTek</title>
-<meta name="description" content="Tern SSH: a fast, modern SSH terminal for iPhone, iPad and iPhone Duo, with multiple sessions, split panes and keys that sync through iCloud Keychain.">
+<title>Tern SSH – a fast, modern SSH terminal for iPhone and iPad – NetTek</title>
+<meta name="description" content="Tern SSH is a fast, modern SSH terminal for iPhone, iPad and iPhone Duo, with multiple sessions, split panes, and SSH keys that sync through iCloud Keychain.">
 <meta property="og:title" content="Tern SSH">
 <meta property="og:description" content="A fast, modern SSH terminal for iPhone, iPad and iPhone Duo.">
 <meta property="og:image" content="https://nettek.uk/tern/social.png">
 <meta property="og:url" content="https://nettek.uk/tern/">
 <meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="img/icon-128.png">
+<link rel="apple-touch-icon" href="img/icon-256.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Syne:wght@600;800&display=swap" rel="stylesheet">
-<style>
-:root { --bg:#06171a; --panel:#0c2429; --line:#17393f; --teal:#2dd4bf; --text:#e6f4f1; --muted:#9bb8b3; }
-* { box-sizing:border-box; }
-body { margin:0; background:var(--bg); color:var(--text); font:17px/1.65 "DM Sans",system-ui,sans-serif; }
-a { color:var(--teal); }
-header, main, footer { max-width:860px; margin:0 auto; padding:0 22px; }
-header { display:flex; justify-content:space-between; align-items:center; padding-top:22px; padding-bottom:22px; border-bottom:1px solid var(--line); }
-header a.brand { font:800 22px "Syne",sans-serif; color:var(--text); text-decoration:none; letter-spacing:.02em; }
-header nav a { margin-left:18px; text-decoration:none; color:var(--muted); }
-header nav a:hover { color:var(--teal); }
-h1, h2 { font-family:"Syne",sans-serif; line-height:1.2; }
-h1 { font-size:clamp(32px,6vw,52px); font-weight:800; margin:.3em 0 .2em; }
-h2 { font-size:24px; font-weight:600; margin-top:1.8em; color:var(--teal); }
-.hero { display:flex; gap:28px; align-items:center; padding:42px 0 10px; flex-wrap:wrap; }
-.hero img { width:128px; height:128px; border-radius:28px; box-shadow:0 10px 40px rgba(45,212,191,.18); }
-.lead { color:var(--muted); font-size:19px; margin:0; }
-.grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:16px; margin-top:20px; }
-.card { background:var(--panel); border:1px solid var(--line); border-radius:16px; padding:18px 20px; }
-.card h3 { margin:0 0 6px; font-family:"Syne",sans-serif; font-size:18px; }
-table { width:100%; border-collapse:collapse; background:var(--panel); border-radius:12px; overflow:hidden; }
-td, th { text-align:left; padding:10px 14px; border-bottom:1px solid var(--line); }
-th { color:var(--muted); font-weight:500; }
-kbd { font:600 14px ui-monospace,SFMono-Regular,Menlo,monospace; background:#123036; border:1px solid var(--line); border-radius:6px; padding:1px 7px; }
-.button { display:inline-block; background:var(--teal); color:#042f2e; padding:10px 18px; border-radius:999px; font-weight:700; text-decoration:none; margin-top:14px; }
-.shots { display:flex; gap:14px; overflow-x:auto; padding:22px 0 6px; }
-.shots img { height:420px; border-radius:22px; border:1px solid var(--line); }
-footer { border-top:1px solid var(--line); margin-top:56px; padding-top:22px; padding-bottom:40px; color:var(--muted); font-size:14px; }
-</style>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="tern.css">
 </head>
 <body>
-<header>
-  <a class="brand" href="/">NetTek</a>
-  <nav><a href="/tern/">Tern SSH</a><a href="/tern/privacy/">Privacy</a><a href="/">nettek.uk</a></nav>
-</header>
-<main>
-<section class="hero">
-  <img src="icon.png" alt="Tern app icon">
-  <div>
-    <h1>Tern SSH</h1>
-    <p class="lead">A fast, modern SSH terminal for iPhone, iPad and iPhone Duo. No bloat, no accounts, no tracking.</p>
-    <a class="button" href="https://testflight.apple.com/join/7SEwtqcV">Join the TestFlight beta</a>
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="site">
+  <div class="wrap bar">
+    <a class="brand" href="/tern/"><img src="img/icon-128.png" alt="" width="32" height="32"><span>Tern SSH</span></a>
+    <nav aria-label="Tern">
+      <a href="#features">Features</a>
+      <a href="#keys">Keys</a>
+      <a href="#support">Support</a>
+      <a href="privacy/">Privacy</a>
+    </nav>
   </div>
-</section>
+</header>
 
-<div class="shots">
-  <img src="shot-terminal.png" alt="Tern terminal session on iPhone">
-  <img src="shot-split.png" alt="Two terminals side by side on iPad">
-  <img src="shot-keys.png" alt="SSH keys synced with iCloud Keychain">
-</div>
+<main id="main">
+  <section class="hero">
+    <div class="wrap">
+      <p class="cmd" aria-label="ssh you@your-server"><span class="prompt" aria-hidden="true">$</span> ssh you@your&#8209;server<span class="caret" aria-hidden="true"></span></p>
+      <div class="hero-text">
+        <h1>A fast, modern SSH terminal for iPhone, iPad and iPhone&nbsp;Duo.</h1>
+        <p class="lead">Keep several servers open at once, split the screen, and use the same keys on every device: Tern keeps them in iCloud Keychain. No accounts, no subscriptions, no tracking.</p>
+        <p class="actions">
+          <a class="button" href="https://testflight.apple.com/join/7SEwtqcV">Join the TestFlight beta</a>
+          <span class="soon">Free on the App Store soon. Needs iOS 17 or later.</span>
+        </p>
+      </div>
+    </div>
+  </section>
 
-<div class="grid">
-  <div class="card"><h3>A real terminal</h3>Full xterm emulation with 256 colours and true colour, mouse reporting and a proper hardware-keyboard experience. Six themes, adjustable font size.</div>
-  <div class="card"><h3>Many sessions</h3>Keep several servers open at once and switch between them with a tap or <kbd>⌘1</kbd>–<kbd>⌘9</kbd>. Split the screen to watch two sessions side by side.</div>
-  <div class="card"><h3>Keys on every device</h3>Generate or import Ed25519 and ECDSA keys. They are kept in iCloud Keychain, so the same key works on your iPhone and iPad. Secure Enclave keys never leave the device.</div>
-  <div class="card"><h3>Hosts that follow you</h3>Saved servers and trusted host keys sync through iCloud, so a new device is ready to connect straight away.</div>
-  <div class="card"><h3>Made for iPhone Duo</h3>Fold-aware layout: partly folded, Tern shows one terminal on each side of the fold instead of letting text run across it.</div>
-  <div class="card"><h3>Safe by default</h3>Every server's key is checked against the one you trusted the first time, with a clear warning if it ever changes.</div>
-</div>
+  <section class="screens" aria-label="Tern on iPhone and iPad">
+    <div class="wrap shelf">
+      <figure class="device phone">
+        <img src="img/iphone-terminal.jpg" alt="A terminal session on iPhone, showing a git log in colour" width="660" height="1434" loading="lazy">
+        <figcaption>A real terminal, in colour.</figcaption>
+      </figure>
+      <figure class="device tablet">
+        <img src="img/ipad-split.jpg" alt="Two sessions side by side on iPad: a shell and vim" width="1032" height="1376" loading="lazy">
+        <figcaption>Two servers side by side on iPad.</figcaption>
+      </figure>
+      <figure class="device phone">
+        <img src="img/iphone-sessions.jpg" alt="The list of open sessions and saved hosts on iPhone" width="660" height="1434" loading="lazy">
+        <figcaption>Every session one tap away.</figcaption>
+      </figure>
+    </div>
+  </section>
 
-<h2>Keyboard shortcuts</h2>
-<table>
-<tr><th>Keys</th><th>Action</th></tr>
-<tr><td><kbd>⌘T</kbd></td><td>New session</td></tr>
-<tr><td><kbd>⌘W</kbd></td><td>Close session</td></tr>
-<tr><td><kbd>⌘1</kbd> … <kbd>⌘9</kbd></td><td>Go to session 1 to 9</td></tr>
-<tr><td><kbd>⌘⇧[</kbd> / <kbd>⌘⇧]</kbd></td><td>Previous / next session</td></tr>
-<tr><td><kbd>⌘D</kbd></td><td>Split the screen into two panes</td></tr>
-<tr><td><kbd>⌘]</kbd></td><td>Move to the other pane</td></tr>
-<tr><td><kbd>⌘⇧D</kbd></td><td>Duplicate session</td></tr>
-<tr><td><kbd>⌘⇧R</kbd></td><td>Reconnect</td></tr>
-<tr><td><kbd>⌘+</kbd> / <kbd>⌘−</kbd> / <kbd>⌘0</kbd></td><td>Bigger / smaller / default text</td></tr>
-</table>
+  <section id="features" class="section">
+    <div class="wrap">
+      <h2>What Tern does</h2>
+      <dl class="features">
+        <div>
+          <dt>A terminal that behaves</dt>
+          <dd>Full xterm emulation with 256 colours and true colour, and mouse support for vim, tmux and htop. Six themes, adjustable text size, and a hardware keyboard that works the way you expect.</dd>
+        </div>
+        <div>
+          <dt>Many sessions at once</dt>
+          <dd>Open as many servers as you like and switch with a tap, or with <kbd>⌘1</kbd> to <kbd>⌘9</kbd>. Split the screen to watch a deploy in one pane while you work in the other.</dd>
+        </div>
+        <div>
+          <dt>Hosts that follow you</dt>
+          <dd>Saved servers sync through iCloud, so a new iPhone or iPad is ready to connect as soon as you sign in.</dd>
+        </div>
+        <div>
+          <dt>Checked every time</dt>
+          <dd>Each server's identity is remembered the first time you trust it. If it ever changes, Tern stops and tells you before anything is sent.</dd>
+        </div>
+        <div>
+          <dt>Small and private</dt>
+          <dd>Tern connects only to the servers you add, directly from your device. There are no accounts, ads or analytics, and it's open source.</dd>
+        </div>
+        <div>
+          <dt>Long jobs, safely</dt>
+          <dd>Give a host a startup command such as <code>tmux new -A -s main</code> and every reconnect drops you straight back into your session.</dd>
+        </div>
+      </dl>
+    </div>
+  </section>
 
-<h2 id="support">Help &amp; support</h2>
-<div class="card">
-<p><strong>Adding a server:</strong> tap + and enter the name, host, port and user name. Choose a key, or use a password: Tern asks for it when you connect and can save it in your Keychain.</p>
-<p><strong>Setting up a key:</strong> open Keys, tap + → Generate New Key, then Copy Public Key and add that line to <code>~/.ssh/authorized_keys</code> on the server. To use a key you already have, tap Import Private Key and paste it or choose the file. You can also do both from the host editor: with SSH key selected, tap Generate New Key… or Import Existing Key…, and the new key is chosen for that host. Ed25519 and ECDSA keys are supported, including ones protected with a passphrase (you're asked for it once, when importing). RSA keys are not supported yet.</p>
-<p><strong>Keys on your other devices:</strong> turn on iCloud Keychain (Settings → your name → iCloud → Passwords &amp; Keychain). Keys with a cloud symbol then appear on every device signed in to the same Apple Account. Secure Enclave keys stay on the device that made them.</p>
-<p><strong>"Host key changed" warning:</strong> the server's identity is different from the one you trusted. If you didn't reinstall or rebuild the server, don't connect. If you did, remove the old entry in Settings → Known Hosts and connect again.</p>
-<p><strong>Servers on your home or office network:</strong> allow Tern to use the local network when iOS asks, or later in Settings → Privacy &amp; Security → Local Network.</p>
-<p>Questions, problems or ideas? Email <a href="mailto:support@nettek.uk?subject=Tern%20SSH">support@nettek.uk</a>. Tern is open source: <a href="https://github.com/stevekennedyuk/Tern">github.com/stevekennedyuk/Tern</a>.</p>
-</div>
+  <section id="keys" class="section split">
+    <div class="wrap twocol">
+      <div class="copy">
+        <h2>Your keys, on every device</h2>
+        <p>Generate an Ed25519 or ECDSA key in Tern, or bring the keys you already use on your Mac or Linux machine. Paste the key or choose the file. If it's protected with a passphrase, Tern asks for it once, unlocks the key and stores it in iCloud Keychain. The passphrase itself is never kept.</p>
+        <p>Keys in iCloud Keychain appear on every iPhone and iPad signed in to your Apple Account. If you'd rather a key never leaves one device, create it in the Secure Enclave instead.</p>
+        <p class="note">Import works with keys made by <code>ssh-keygen</code>, with or without a passphrase. RSA keys aren't supported yet.</p>
+      </div>
+      <figure class="device phone single">
+        <img src="img/iphone-import.jpg" alt="The Import Key screen with an OpenSSH private key pasted in and a Passphrase field" width="660" height="1434" loading="lazy">
+      </figure>
+    </div>
+  </section>
 
-<h2>Privacy</h2>
-<p>Tern connects only to the servers you add. It has no accounts, ads or analytics, and nothing is sent to NetTek. Read the <a href="privacy/">privacy policy</a>.</p>
+  <section class="duo">
+    <div class="wrap twocol rev">
+      <figure class="device duo-frame">
+        <img src="img/duo-fold.jpg" alt="iPhone Duo partly folded, with one terminal above the fold and another below" width="1200" height="844" loading="lazy">
+      </figure>
+      <div class="copy">
+        <h2>Made for iPhone Duo</h2>
+        <p>Fold your Duo partway and Tern puts a terminal on each side of the fold, so no line of output runs across the crease. Folded shut, it's a full-size phone terminal on the outer screen; opened flat, you get the whole inner screen.</p>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="wrap">
+      <h2>Keyboard shortcuts</h2>
+      <p class="intro">With a keyboard attached to your iPad or iPhone, Tern works like a desktop terminal.</p>
+      <table class="keys">
+        <tbody>
+          <tr><td><kbd>⌘T</kbd></td><td>New session</td></tr>
+          <tr><td><kbd>⌘W</kbd></td><td>Close the session</td></tr>
+          <tr><td><kbd>⌘1</kbd> … <kbd>⌘9</kbd></td><td>Go to session 1 to 9</td></tr>
+          <tr><td><kbd>⌘⇧[</kbd> <kbd>⌘⇧]</kbd></td><td>Previous or next session</td></tr>
+          <tr><td><kbd>⌘D</kbd></td><td>Split the screen into two panes</td></tr>
+          <tr><td><kbd>⌘]</kbd></td><td>Move to the other pane</td></tr>
+          <tr><td><kbd>⌘⇧D</kbd></td><td>Open the same host again</td></tr>
+          <tr><td><kbd>⌘⇧R</kbd></td><td>Reconnect</td></tr>
+          <tr><td><kbd>⌘+</kbd> <kbd>⌘−</kbd> <kbd>⌘0</kbd></td><td>Bigger, smaller or default text</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <section id="support" class="section support">
+    <div class="wrap">
+      <h2>Help and support</h2>
+      <div class="faq">
+        <details>
+          <summary>How do I add a server?</summary>
+          <p>Tap <b>+</b> and enter the host name or IP address, the port (usually 22) and your user name. Choose <b>SSH key</b> or <b>Password</b>. With a password, Tern asks when you connect and can save it in your Keychain.</p>
+        </details>
+        <details>
+          <summary>How do I set up a key?</summary>
+          <p>In the host editor, choose <b>SSH key</b>, then <b>Generate New Key…</b>. Open <b>Keys</b>, choose the key and tap <b>Copy Public Key</b>, then add that line to <code>~/.ssh/authorized_keys</code> on the server.</p>
+        </details>
+        <details>
+          <summary>Can I use the key I already have on my Mac?</summary>
+          <p>Yes. In the host editor or in <b>Keys</b>, tap <b>Import Existing Key…</b> and paste the contents of the private key file (for example <code>~/.ssh/id_ed25519</code>), or tap <b>Choose File…</b>. If the key has a passphrase, enter it when asked. Ed25519 and ECDSA keys are supported; RSA keys aren't yet.</p>
+        </details>
+        <details>
+          <summary>Why doesn't my key appear on my other devices?</summary>
+          <p>Keys sync through iCloud Keychain. On each device, open <b>Settings</b>, tap your name, then <b>iCloud</b> › <b>Passwords &amp; Keychain</b>, and turn it on. Keys created in the Secure Enclave stay on the device that made them.</p>
+        </details>
+        <details>
+          <summary>Tern says the host key has changed. What should I do?</summary>
+          <p>The server isn't presenting the identity you trusted before. If you didn't reinstall or rebuild the server, don't connect: something may be intercepting the connection. If you did, open <b>Settings</b> › <b>Known Hosts</b>, remove the old entry and connect again.</p>
+        </details>
+        <details>
+          <summary>I can't reach servers on my home or office network.</summary>
+          <p>Allow Tern to use the local network when iOS asks. You can change this later in <b>Settings</b> › <b>Privacy &amp; Security</b> › <b>Local Network</b>.</p>
+        </details>
+      </div>
+      <p class="contact">Something else? Email <a href="mailto:support@nettek.uk?subject=Tern%20SSH">support@nettek.uk</a>, or open an issue on <a href="https://github.com/stevekennedyuk/Tern">GitHub</a>.</p>
+    </div>
+  </section>
+
+  <section class="section privacy-note">
+    <div class="wrap">
+      <h2>Privacy</h2>
+      <p>Tern doesn't collect any data. It talks only to the servers you add, and your hosts and keys sync only through your own iCloud account. Read the <a href="privacy/">privacy policy</a>.</p>
+    </div>
+  </section>
 </main>
-<footer>© 2026 NetTek Ltd · London · <a href="https://nettek.uk">nettek.uk</a> · <a href="mailto:support@nettek.uk">support@nettek.uk</a></footer>
+
+<footer class="site">
+  <div class="wrap foot">
+    <p>Tern SSH is made by <a href="https://nettek.uk/">NetTek Ltd</a>, London.</p>
+    <p><a href="mailto:support@nettek.uk">support@nettek.uk</a> <a href="privacy/">Privacy policy</a> <a href="https://github.com/stevekennedyuk/Tern">Source on GitHub</a></p>
+    <p class="small">© 2026 NetTek Ltd. iPhone, iPad and iCloud are trademarks of Apple Inc.</p>
+  </div>
+</footer>
 </body>
 </html>

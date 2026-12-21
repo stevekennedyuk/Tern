@@ -3,45 +3,41 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Tern SSH – Privacy Policy – NetTek</title>
-<meta name="description" content="Privacy policy for the Tern SSH app.">
+<title>Privacy policy – Tern SSH – NetTek</title>
+<meta name="description" content="Privacy policy for the Tern SSH app: Tern collects no data.">
+<link rel="icon" href="../img/icon-128.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700&family=Syne:wght@600;800&display=swap" rel="stylesheet">
-<style>
-:root { --bg:#06171a; --panel:#0c2429; --line:#17393f; --teal:#2dd4bf; --text:#e6f4f1; --muted:#9bb8b3; }
-* { box-sizing:border-box; }
-body { margin:0; background:var(--bg); color:var(--text); font:17px/1.65 "DM Sans",system-ui,sans-serif; }
-a { color:var(--teal); }
-header, main, footer { max-width:860px; margin:0 auto; padding:0 22px; }
-header { display:flex; justify-content:space-between; align-items:center; padding-top:22px; padding-bottom:22px; border-bottom:1px solid var(--line); }
-header a.brand { font:800 22px "Syne",sans-serif; color:var(--text); text-decoration:none; letter-spacing:.02em; }
-header nav a { margin-left:18px; text-decoration:none; color:var(--muted); }
-header nav a:hover { color:var(--teal); }
-h1, h2 { font-family:"Syne",sans-serif; line-height:1.2; }
-h1 { font-size:clamp(32px,6vw,52px); font-weight:800; margin:.3em 0 .2em; }
-h2 { font-size:24px; font-weight:600; margin-top:1.8em; color:var(--teal); }
-.lead { color:var(--muted); font-size:19px; margin:0; }
-footer { border-top:1px solid var(--line); margin-top:56px; padding-top:22px; padding-bottom:40px; color:var(--muted); font-size:14px; }
-</style>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;0,700;1,400&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="../tern.css">
 </head>
 <body>
-<header>
-  <a class="brand" href="/">NetTek</a>
-  <nav><a href="/tern/">Tern SSH</a><a href="/tern/privacy/">Privacy</a><a href="/">nettek.uk</a></nav>
-</header>
-<main>
-<h1>Privacy Policy</h1>
-<p class="lead">Tern SSH (iPhone and iPad) · Last updated 20 December 2026</p>
+<a class="skip" href="#main">Skip to content</a>
 
-<h2>Summary</h2>
-<p>Tern does not collect personal data. It has no accounts, advertising, analytics or tracking, and it never connects to a NetTek server. The only network connections it makes are the SSH connections you start, directly to the servers you choose.</p>
+<header class="site">
+  <div class="wrap bar">
+    <a class="brand" href="/tern/"><img src="../img/icon-128.png" alt="" width="32" height="32"><span>Tern SSH</span></a>
+    <nav aria-label="Tern">
+      <a href="../#features">Features</a>
+      <a href="../#keys">Keys</a>
+      <a href="../#support">Support</a>
+      <a href="./" aria-current="page">Privacy</a>
+    </nav>
+  </div>
+</header>
+
+<main id="main" class="policy">
+  <div class="wrap">
+<h1>Privacy policy</h1>
+<p class="updated">Tern SSH for iPhone and iPad. Last updated 21 December 2026.</p>
+
+<p class="summary">Tern does not collect personal data. It has no accounts, advertising, analytics or tracking, and it never connects to a NetTek server. The only network connections it makes are the SSH connections you start, directly to the servers you choose.</p>
 
 <h2>Connections to your servers</h2>
 <p>When you connect, Tern opens an encrypted SSH connection straight from your device to the server you entered. What you type and what the server sends back travel only between your device and that server. Terminal output is kept in memory while a session is open and is not saved once you close it. NetTek never sees any of it.</p>
 
 <h2>What the app stores</h2>
-<p>Tern stores the servers you add (name, address, port, user name and which key to use), the host keys of servers you have trusted, and your settings (on the device only). Private keys and any passwords you choose to save are kept in the iOS Keychain, which is encrypted by your device.</p>
+<p>Tern stores the servers you add (name, address, port, user name and which key to use), the host keys of servers you have trusted, and your settings (on the device only). Private keys and any passwords you choose to save are kept in the iOS Keychain, which is encrypted by your device. If you import a key that is protected with a passphrase, the passphrase is used once, on your device, to unlock the key, and is not stored.</p>
 
 <h2>iCloud sync</h2>
 <p>If you are signed in to iCloud, your saved servers and trusted host keys are synced between your own devices through your iCloud account, and your keys and saved passwords are synced through iCloud Keychain if you have it turned on. Apple provides this storage; iCloud Keychain is end-to-end encrypted, so Apple cannot read it either. NetTek has no access to your iCloud data. Keys created in the Secure Enclave never leave the device that made them and are never synced.</p>
@@ -63,7 +59,15 @@ footer { border-top:1px solid var(--line); margin-top:56px; padding-top:22px; pa
 
 <h2>Changes</h2>
 <p>If this policy changes, the new version will be posted on this page with a new date.</p>
+  </div>
 </main>
-<footer>© 2026 NetTek Ltd · London · <a href="https://nettek.uk">nettek.uk</a> · <a href="mailto:support@nettek.uk">support@nettek.uk</a></footer>
+
+<footer class="site">
+  <div class="wrap foot">
+    <p>Tern SSH is made by <a href="https://nettek.uk/">NetTek Ltd</a>, London.</p>
+    <p><a href="mailto:support@nettek.uk">support@nettek.uk</a> <a href="../">Tern SSH</a> <a href="https://github.com/stevekennedyuk/Tern">Source on GitHub</a></p>
+    <p class="small">© 2026 NetTek Ltd. iPhone, iPad and iCloud are trademarks of Apple Inc.</p>
+  </div>
+</footer>
 </body>
 </html>
