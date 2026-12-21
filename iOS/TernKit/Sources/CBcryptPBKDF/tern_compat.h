@@ -9,7 +9,7 @@
 
 #define crypto_hash_sha512_BYTES 64U
 extern tern_sha512_fn tern_sha512;
-#define crypto_hash_sha512(out, in, inlen) tern_sha512((out), (in), (inlen))
+#define crypto_hash_sha512(out, in, inlen) tern_sha512((uint8_t *)(out), (const uint8_t *)(in), (unsigned long long)(inlen))
 
 /* explicit_bzero isn't in every libc (macOS has memset_s, glibc has explicit_bzero); a volatile
  * function pointer keeps the compiler from dropping the wipe on both. */
