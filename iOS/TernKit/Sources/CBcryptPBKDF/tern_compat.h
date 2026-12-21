@@ -16,4 +16,8 @@ extern tern_sha512_fn tern_sha512;
 static void *(*const volatile tern_memset)(void *, int, size_t) = memset;
 #define explicit_bzero(p, n) ((void)tern_memset((p), 0, (n)))
 
+/* OpenBSD's freezero: wipe, then free. */
+#include <stdlib.h>
+#define freezero(p, n) do { void *tern_fz_p = (p); if (tern_fz_p) { explicit_bzero(tern_fz_p, (n)); free(tern_fz_p); } } while (0)
+
 #endif
