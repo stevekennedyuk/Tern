@@ -37,9 +37,9 @@ final class OpenSSHKeyFormatTests: XCTestCase {
     }
 
     /// Generates a key with ssh-keygen; returns (private PEM, public line, SHA256 fingerprint).
-    private func makeKey(_ type: [String], passphrase: String = "") throws -> (pem: String, pub: String, fp: String) {
+    private func makeKey(_ type: [String], passphrase: String = "", extra: [String] = []) throws -> (pem: String, pub: String, fp: String) {
         let path = dir.appendingPathComponent(UUID().uuidString).path
-        try run(["-q", "-t"] + type + ["-N", passphrase, "-C", "tern-test", "-f", path])
+        try run(["-q", "-t"] + type + ["-N", passphrase, "-C", "tern-test"] + extra + ["-f", path])
         let pem = try String(contentsOfFile: path, encoding: .utf8)
         let pub = try String(contentsOfFile: path + ".pub", encoding: .utf8).trimmingCharacters(in: .whitespacesAndNewlines)
         let fp = try run(["-l", "-E", "sha256", "-f", path + ".pub"]).split(separator: " ")[1]
@@ -78,10 +78,56 @@ final class OpenSSHKeyFormatTests: XCTestCase {
         }
     }
 
-    func testEncryptedKeyIsReported() throws {
-        let k = try makeKey(["ed25519"], passphrase: "not-a-real-passphrase")
-        XCTAssertThrowsError(try OpenSSHKeyFormat.parse(k.pem)) { error in
-            XCTAssertEqual(error as? SSHKeyError, .encryptedKeyNotSupported)
+    /// Passphrase-protected keys from ssh-keygen, with its default cipher (aes256-ctr) and with
+    /// AES-GCM, must decrypt to exactly the key OpenSSH reports.
+    func testDecryptsPassphraseProtectedKeys() throws {
+        let passphrase = "correct horse battery staple ✓"
+        for (type, alg) in cases {
+            for cipher in ["aes256-ctr", "aes256-gcm@openssh.com", "aes128-ctr"] {
+                let k = try makeKey(type, passphrase: passphrase, extra: ["-Z", cipher])
+                XCTAssertTrue(OpenSSHKeyFormat.isEncrypted(k.pem))
+                let pair = try OpenSSHKeyFormat.parse(k.pem, passphrase: passphrase)
+                XCTAssertEqual(pair.algorithm, alg, "\(alg) \(cipher)")
+                XCTAssertEqual(try pair.authorizedKeysLine(), k.pub, "\(alg) \(cipher)")
+                XCTAssertEqual(pair.comment, "tern-test")
+                XCTAssertNoThrow(try pair.nioPrivateKey())
+            }
+        }
+    }
+
+    func testEncryptedKeyNeedsTheRightPassphrase() throws {
+        for cipher in ["aes256-ctr", "aes256-gcm@openssh.com"] {
+            let k = try makeKey(["ed25519"], passphrase: "right-passphrase", extra: ["-Z", cipher])
+            XCTAssertThrowsError(try OpenSSHKeyFormat.parse(k.pem)) { error in
+                XCTAssertEqual(error as? SSHKeyError, .passphraseRequired)
+            }
+            XCTAssertThrowsError(try OpenSSHKeyFormat.parse(k.pem, passphrase: "wrong-passphrase")) { error in
+                XCTAssertEqual(error as? SSHKeyError, .wrongPassphrase, cipher)
+            }
+        }
+    }
+
+    func testUnencryptedKeyIsNotReportedAsEncrypted() throws {
+        let k = try makeKey(["ed25519"])
+        XCTAssertFalse(OpenSSHKeyFormat.isEncrypted(k.pem))
+        XCTAssertNoThrow(try OpenSSHKeyFormat.parse(k.pem, passphrase: "ignored"))
+    }
+
+    /// bcrypt_pbkdf against the reference vectors in Go's x/crypto bcrypt_pbkdf tests
+    /// (generated with OpenBSD's implementation).
+    func testBcryptPBKDFReferenceVectors() throws {
+        let vectors: [(String, String, UInt32, String)] = [
+            ("password", "salt", 12, "1ae42c05d487bc02f64921a4ebe4ea93bcacfe135fda99974c06b7b01fae149a"),
+            ("passwordy\u{0}PASSWORD\u{0}", "salty\u{0}SALT\u{0}", 3,
+             "7f310bd3e78c3280c59ce4595211a2928e8d4ec744c1ed2efc9f764e3388e0ad"),
+            ("секретное слово", "посолить немножко", 8,
+             "8df43fc6fe131fc47f0c9e39224bd94c70b6fcc8ee8135faddf61156e6cb2733ea765f315a3e1e4afc35bf8687d189254c"
+             + "1e05a6fe80c0617f9183d67260d6a115c6c94e3603e2303fbb43a76a64523ffda686b1d4518543"),
+        ]
+        for (pass, salt, rounds, expected) in vectors {
+            let out = try OpenSSHKeyDecryption.bcryptPBKDF(passphrase: pass, salt: Array(salt.utf8), rounds: rounds,
+                                                           length: expected.count / 2)
+            XCTAssertEqual(out.map { String(format: "%02x", $0) }.joined(), expected, pass)
         }
     }
 

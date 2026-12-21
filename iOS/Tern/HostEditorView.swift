@@ -72,7 +72,7 @@ struct HostEditorView: View {
                     Text("Authentication")
                 } footer: {
                     if host.authMethod == .key {
-                        Text("Import a key you already use by pasting it (for example the contents of ~/.ssh/id_ed25519) or choosing the file. Ed25519 and ECDSA keys are supported.")
+                        Text("Import a key you already use by pasting it (for example the contents of ~/.ssh/id_ed25519) or choosing the file. Ed25519 and ECDSA keys are supported, including passphrase-protected ones.")
                     }
                 }
 

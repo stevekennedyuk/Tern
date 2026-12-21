@@ -182,8 +182,11 @@ struct ImportKeyView: View {
     init(onAdded: ((StoredKey) -> Void)? = nil) { self.onAdded = onAdded }
     @State private var name = ""
     @State private var text = ""
+    @State private var passphrase = ""
     @State private var error: String?
     @State private var showFiles = false
+
+    private var needsPassphrase: Bool { OpenSSHKeyFormat.isEncrypted(text) }
 
     var body: some View {
         NavigationStack {
@@ -200,8 +203,21 @@ struct ImportKeyView: View {
                 } header: {
                     Text("OpenSSH private key")
                 } footer: {
-                    if let error { Text(error).foregroundStyle(.red) } else {
-                        Text("Paste the contents of e.g. ~/.ssh/id_ed25519. Ed25519 and ECDSA keys are supported.")
+                    if let error, !needsPassphrase { Text(error).foregroundStyle(.red) } else {
+                        Text("Paste the contents of e.g. ~/.ssh/id_ed25519. Ed25519 and ECDSA keys are supported, with or without a passphrase.")
+                    }
+                }
+                if needsPassphrase {
+                    Section {
+                        SecureField("Passphrase", text: $passphrase)
+                            .textContentType(.password)
+                            .onSubmit(importKey)
+                    } header: {
+                        Text("Passphrase")
+                    } footer: {
+                        if let error { Text(error).foregroundStyle(.red) } else {
+                            Text("This key is protected with a passphrase. It's used once to unlock the key, which is then kept in your Keychain; the passphrase isn't stored.")
+                        }
                     }
                 }
             }
@@ -209,8 +225,12 @@ struct ImportKeyView: View {
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) { Button("Import", action: importKey).disabled(text.isEmpty) }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Import", action: importKey).disabled(text.isEmpty || (needsPassphrase && passphrase.isEmpty))
+                }
             }
+            .onChange(of: text) { _, _ in error = nil }
+            .onChange(of: passphrase) { _, _ in error = nil }
             .fileImporter(isPresented: $showFiles, allowedContentTypes: [.data, .text]) { result in
                 guard case .success(let url) = result else { return }
                 let scoped = url.startAccessingSecurityScopedResource()
@@ -225,12 +245,13 @@ struct ImportKeyView: View {
 
     private func importKey() {
         do {
-            let pair = try OpenSSHKeyFormat.parse(text)
+            let pair = try OpenSSHKeyFormat.parse(text, passphrase: needsPassphrase ? passphrase : nil)
             let label = name.isEmpty ? (pair.comment.isEmpty ? "Imported \(pair.algorithm.displayName)" : pair.comment) : name
             if let stored = model.addKey(pair, name: label) {
                 onAdded?(stored)
             }
             text = "" // don't keep the secret around in view state
+            passphrase = ""
             dismiss()
         } catch {
             self.error = error.localizedDescription

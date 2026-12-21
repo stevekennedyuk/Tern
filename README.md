@@ -52,6 +52,10 @@ swift test
 
 The tests parse real `ssh-keygen` output and check that fingerprints match OpenSSH exactly.
 
+## Keys
+
+Import any Ed25519 or ECDSA OpenSSH key, with or without a passphrase. For a protected key, the passphrase is asked for once, at import; the unlocked key is then kept in iCloud Keychain. Protected keys are decrypted with OpenSSH's own `bcrypt_pbkdf` (vendored in `iOS/TernKit/Sources/CBcryptPBKDF`) and AES-CTR or AES-GCM, as written by `ssh-keygen`.
+
 ## Current limitations
 
 These come mainly from SwiftNIO SSH, which keeps the app small and pure-Swift:
@@ -59,12 +63,11 @@ These come mainly from SwiftNIO SSH, which keeps the app small and pure-Swift:
 - **Key types**: Ed25519 and ECDSA only, for both your keys and server host keys. There is no RSA. Servers that only offer RSA host keys (old or embedded devices) won't connect.
 - **Ciphers**: AES-GCM only. This is fine for any OpenSSH from the last decade.
 - **Authentication**: public key and password. There is no keyboard-interactive yet, which some 2FA setups need.
-- **Passphrase-protected keys** can't be imported yet (bcrypt-pbkdf is on the roadmap).
 - **Backgrounding**: iOS suspends apps soon after they leave the screen. Tern asks for the short grace period, but long-lived sessions are best run inside `tmux`. Set a host's startup command to `tmux new -A -s main` and reconnecting puts you straight back.
 
 ## Roadmap
 
-- Passphrase-protected key import, plus keyboard-interactive auth
+- Keyboard-interactive auth
 - Port forwarding (local/remote), SSH agent forwarding
 - Snippets / command palette, custom key bar
 - Mosh-style resilient sessions

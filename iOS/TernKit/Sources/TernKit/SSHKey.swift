@@ -4,14 +4,18 @@ import NIOSSH
 public enum SSHKeyError: LocalizedError, Equatable {
     case malformed
     case unsupportedKeyType(String)
-    case encryptedKeyNotSupported
+    case passphraseRequired
+    case wrongPassphrase
+    case unsupportedCipher(String)
     case secureEnclaveUnavailable
 
     public var errorDescription: String? {
         switch self {
         case .malformed: return "The key data is not a valid OpenSSH key."
         case .unsupportedKeyType(let t): return "Key type “\(t)” is not supported. Use Ed25519 or ECDSA (nistp256/384/521)."
-        case .encryptedKeyNotSupported: return "Passphrase-protected keys can't be imported yet. Remove the passphrase with `ssh-keygen -p -N \"\" -f <key>` on a trusted machine, import, then delete the copy."
+        case .passphraseRequired: return "This key is protected with a passphrase. Enter it to import the key."
+        case .wrongPassphrase: return "The passphrase is wrong."
+        case .unsupportedCipher(let c): return "This key is encrypted with “\(c)”, which Tern can't read. Re-encrypt it with `ssh-keygen -p -Z aes256-ctr -f <key>`."
         case .secureEnclaveUnavailable: return "This device has no Secure Enclave."
         }
     }

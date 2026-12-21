@@ -24,15 +24,20 @@ let package = Package(
         .package(url: "https://github.com/migueldeicaza/SwiftTerm.git", from: "1.2.0"),
     ],
     targets: [
+        // OpenSSH's bcrypt_pbkdf, for passphrase-protected keys (see Sources/CBcryptPBKDF/README.md).
+        .target(name: "CBcryptPBKDF"),
         .target(
             name: "TernKit",
             dependencies: [
+                "CBcryptPBKDF",
                 .product(name: "NIOCore", package: "swift-nio"),
                 .product(name: "NIOPosix", package: "swift-nio"),
                 .product(name: "NIOSSH", package: "swift-nio-ssh"),
                 .product(name: "NIOTransportServices", package: "swift-nio-transport-services"),
                 // CryptoKit is used on Apple platforms; swift-crypto stands in on Linux (tests/CI only).
                 .product(name: "Crypto", package: "swift-crypto", condition: .when(platforms: [.linux])),
+                // AES-CTR for encrypted keys on Linux (Apple platforms use CommonCrypto).
+                .product(name: "_CryptoExtras", package: "swift-crypto", condition: .when(platforms: [.linux])),
             ]
         ),
         .target(

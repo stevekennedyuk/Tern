@@ -1,30 +1,56 @@
 import Foundation
 
 /// Reads and writes the `-----BEGIN OPENSSH PRIVATE KEY-----` container (PROTOCOL.key in OpenSSH).
-/// Unencrypted keys only for now; encrypted keys need bcrypt-pbkdf + aes256-ctr.
+/// Reads unencrypted and passphrase-protected keys (bcrypt + AES-CTR/GCM, see
+/// OpenSSHKeyDecryption); writes unencrypted keys only (the key is then kept in the Keychain).
 public enum OpenSSHKeyFormat {
     private static let header = "-----BEGIN OPENSSH PRIVATE KEY-----"
     private static let footer = "-----END OPENSSH PRIVATE KEY-----"
     private static let magic = Array("openssh-key-v1".utf8) + [0]
 
-    public static func parse(_ pem: String) throws -> SSHKeyPair {
+    private static func container(_ pem: String) throws -> [UInt8] {
         guard let start = pem.range(of: header), let end = pem.range(of: footer), start.upperBound <= end.lowerBound else {
             throw SSHKeyError.malformed
         }
         let body = pem[start.upperBound..<end.lowerBound].filter { !$0.isWhitespace }
         guard let data = Data(base64Encoded: String(body)) else { throw SSHKeyError.malformed }
+        return Array(data)
+    }
 
-        var r = SSHWireReader(Array(data))
+    /// Whether the key text is a passphrase-protected OpenSSH key (so the UI can ask for it).
+    public static func isEncrypted(_ pem: String) -> Bool {
+        guard let bytes = try? container(pem) else { return false }
+        var r = SSHWireReader(bytes)
+        guard (try? r.readBytes(magic.count)) == magic, let cipher = try? r.readUTF8() else { return false }
+        return cipher != "none"
+    }
+
+    /// Parses an OpenSSH private key. `passphrase` is needed only for a protected key; a protected
+    /// key without one throws `passphraseRequired`, a wrong one `wrongPassphrase`.
+    public static func parse(_ pem: String, passphrase: String? = nil) throws -> SSHKeyPair {
+        var r = SSHWireReader(try container(pem))
         guard try r.readBytes(magic.count) == magic else { throw SSHKeyError.malformed }
         let cipher = try r.readUTF8()
-        _ = try r.readString() // kdfname
-        _ = try r.readString() // kdfoptions
-        guard cipher == "none" else { throw SSHKeyError.encryptedKeyNotSupported }
+        let kdf = try r.readUTF8()
+        let kdfOptions = try r.readString()
         guard try r.readUInt32() == 1 else { throw SSHKeyError.malformed } // one key per file
         _ = try r.readString() // public key blob (re-derived from the private key)
+        var section = try r.readString()
 
-        var p = SSHWireReader(try r.readString())
-        guard try p.readUInt32() == p.readUInt32() else { throw SSHKeyError.malformed } // checkints
+        if cipher != "none" {
+            guard let passphrase, !passphrase.isEmpty else { throw SSHKeyError.passphraseRequired }
+            let tagLength = OpenSSHKeyDecryption.ciphers[cipher]?.tagLength ?? 0
+            let tag = tagLength > 0 ? try r.readBytes(tagLength) : []
+            section = try OpenSSHKeyDecryption.decrypt(section: section, tag: tag, cipherName: cipher, kdfName: kdf,
+                                                       kdfOptions: kdfOptions, passphrase: passphrase)
+        }
+
+        var p = SSHWireReader(section)
+        // Two equal random "checkints" open the section; after decryption they only match
+        // when the passphrase was right.
+        guard try p.readUInt32() == p.readUInt32() else {
+            throw cipher == "none" ? SSHKeyError.malformed : SSHKeyError.wrongPassphrase
+        }
         let type = try p.readUTF8()
 
         let algorithm: KeyAlgorithm
