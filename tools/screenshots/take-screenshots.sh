@@ -69,7 +69,7 @@ printf '  truecolor '
 for i in $(seq 0 23); do r=$((255 - i*10)); g=$((i*10)); printf '\e[48;2;%d;%d;200m \e[0m' $r $g; done; echo; echo
 git --no-pager log --graph --oneline --decorate --color=always -6
 echo
-git -c color.status=always status -sb | head -4
+git -c color.status=always status -sb -- . ':!screenshots' | head -4
 ls -G
 SH
 
@@ -89,7 +89,7 @@ t "git log --oneline --graph -5"; git --no-pager log --graph --oneline --decorat
 t "ls"; ls -G
 t "uptime"; uptime
 t "wc -l iOS/TernKit/Sources/TernKit/*.swift | tail -5"; wc -l iOS/TernKit/Sources/TernKit/*.swift | tail -5
-t "git status -sb"; git -c color.status=always status -sb | head -4
+t "git status -sb"; git -c color.status=always status -sb -- . ':!screenshots' | head -4
 SH
 
 chmod +x "$WORK/shell.sh" "$WORK/bin/"*
