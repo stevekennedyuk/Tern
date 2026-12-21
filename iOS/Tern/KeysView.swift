@@ -229,6 +229,15 @@ struct ImportKeyView: View {
                     Button("Import", action: importKey).disabled(text.isEmpty || (needsPassphrase && passphrase.isEmpty))
                 }
             }
+            #if DEBUG
+            .task {
+                if let path = DemoMode.env["TERN_DEMO_IMPORT"], let pem = try? String(contentsOfFile: path, encoding: .utf8) {
+                    name = "MacBook (passphrase)"
+                    text = pem
+                    passphrase = "demo passphrase"
+                }
+            }
+            #endif
             .onChange(of: text) { _, _ in error = nil }
             .onChange(of: passphrase) { _, _ in error = nil }
             .fileImporter(isPresented: $showFiles, allowedContentTypes: [.data, .text]) { result in

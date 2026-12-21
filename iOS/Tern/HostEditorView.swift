@@ -105,6 +105,9 @@ struct HostEditorView: View {
             .sheet(isPresented: $showImportKey) {
                 ImportKeyView { host.keyID = $0.id }
             }
+            #if DEBUG
+            .task { if DemoMode.screen == "import" { showImportKey = true } }
+            #endif
             .onAppear {
                 portText = String(host.port)
                 if host.authMethod == .key, host.keyID == nil { host.keyID = model.keys.first?.id }

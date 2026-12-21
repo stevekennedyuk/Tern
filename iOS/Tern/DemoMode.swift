@@ -6,7 +6,9 @@ import TernKit
 /// Never compiled into Release builds. Driven by the launch environment:
 ///
 /// - `TERN_DEMO`: which screen to show: sidebar, terminal, split, keys, settings, editor, hostkey,
-///   or `video` for the App Store preview (a typed session, then a second session split beside it)
+///   or `video` for the App Store preview (a typed session, then a second session split beside it),
+///   or `import` for the host editor's Import Key sheet with a passphrase-protected key
+/// - `TERN_DEMO_IMPORT`: path to a passphrase-protected key shown in the `import` sheet
 /// - `TERN_DEMO_KEY`: path to an OpenSSH private key accepted by the demo server
 /// - `TERN_DEMO_HOSTKEY`: the demo server's host key line, pre-trusted (except for `hostkey`)
 /// - `TERN_DEMO_USER`, `TERN_DEMO_PORT`: login for the demo server (localhost)
@@ -82,7 +84,7 @@ enum DemoMode {
                 model.manualSplit = true
                 model.open(hosts[1], inPane: 1)
             }
-        case "editor":
+        case "editor", "import":
             model.editingHost = hosts[2]
         default:
             break // keys / settings are presented by RootView

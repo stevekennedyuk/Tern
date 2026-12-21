@@ -31,6 +31,8 @@ mkdir -p "$KEYS"
 [[ -f $KEYS/client_ed25519 ]] || ssh-keygen -q -t ed25519 -N "" -C "tern-demo-client" -f "$KEYS/client_ed25519"
 cp "$KEYS"/* "$WORK/"
 cp "$WORK/client_ed25519.pub" "$WORK/authorized_keys"
+# A throwaway passphrase-protected key for the Import Key screenshot.
+ssh-keygen -q -t ed25519 -N "demo passphrase" -C "steve@macbook" -f "$WORK/import_ed25519"
 
 cat > "$WORK/sshd_config" <<CFG
 Port $PORT
@@ -107,6 +109,7 @@ shoot() { # device screen file [settle-seconds]
   SIMCTL_CHILD_TERN_DEMO=$screen SIMCTL_CHILD_TERN_DEMO_KEY=$WORK/client_ed25519 \
   SIMCTL_CHILD_TERN_DEMO_HOSTKEY="$HOSTKEY" SIMCTL_CHILD_TERN_DEMO_USER=$(whoami) \
   SIMCTL_CHILD_TERN_DEMO_PORT=$PORT SIMCTL_CHILD_TERN_DEMO_KEYBOARD=${KEEPKB:-} \
+  SIMCTL_CHILD_TERN_DEMO_IMPORT=$WORK/import_ed25519 \
     xcrun simctl launch --terminate-running-process "$dev" $BUNDLE >/dev/null
   sleep $wait
   # iPhone Duo has two displays: pass TERN_DISPLAY (see `xcrun simctl io <udid> screenshot x.png`)
@@ -166,6 +169,7 @@ shoot $P keys      $PREFIX-4-keys.png 4
 shoot $P settings  $PREFIX-5-settings.png 4
 shoot $P editor    $PREFIX-6-host-editor.png 4
 shoot $P hostkey   $PREFIX-7-host-key.png 6
+shoot $P import    $PREFIX-8-import-key.png 6
 
 if [[ -z ${TERN_SKIP_PAD:-} ]]; then
 echo "iPad ($PAD):"
