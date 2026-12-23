@@ -244,7 +244,6 @@ private struct HostLauncher: View {
                     Button { model.editingHost = HostProfile() } label: { Label("Add Host", systemImage: "plus") }
                 }
             }
-            .scrollContentBackground(.hidden)
             .refreshable { model.refreshFromCloud() }
         }
     }
