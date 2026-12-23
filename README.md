@@ -14,7 +14,7 @@ A fast, no-frills SSH terminal for iPhone, iPad and the foldable iPhone Duo, wit
 - **Built for iPhone Duo**: when the phone is partly folded, Tern reads the fold from the system and puts one terminal on each side of it (side by side in book pose, top and bottom in laptop pose), so no line of text runs across the crease. Panes keep clear of the inner and outer cameras. Folding and unfolding happen in place, so sessions, scrollback and the keyboard carry on, and the server gets a single resize once the hinge settles rather than one per animation frame. Toolbar items have icons and titles, so they work in the Duo's vertical side bars.
 - **Keyboard first on iPad and Duo**: ⌘T new session, ⌘W close, ⌘1–⌘9 jump to a session, ⌘⇧[ / ⌘⇧] previous/next, ⌘D split, ⌘] other pane, ⌘⇧R reconnect, ⌘⇧D duplicate, ⌘+ / ⌘− / ⌘0 text size. Option works as Meta.
 - **Keys sync through iCloud Keychain**: generate or import Ed25519 / ECDSA keys once and they appear on all your devices, end-to-end encrypted by Apple, with no server of ours involved. Secure Enclave keys are also available for keys that must never leave a device.
-- **Hosts and trusted host keys sync through iCloud** key-value storage. Saved passwords (optional) go in iCloud Keychain.
+- **Hosts, trusted host keys and saved passwords sync through iCloud Keychain** too, so everything Tern syncs is end-to-end encrypted. Each host is its own keychain item, so edits on two devices don't overwrite each other.
 - **Trust-on-first-use host key checking**, with a loud warning if a server's key changes.
 - **Lean**: one SwiftNIO event-loop thread for every session (Network.framework on iOS), output coalesced to at most one main-thread hop per run-loop turn, and no analytics, accounts or ads.
 
@@ -24,7 +24,7 @@ A fast, no-frills SSH terminal for iPhone, iPad and the foldable iPhone Duo, wit
 iOS/
   Tern.xcodeproj         Xcode project (folder-synchronised; just add files under iOS/Tern)
   Tern/                  SwiftUI app: sidebar, tabs, host editor, keys, settings
-  Tern.entitlements      iCloud KVS + keychain group
+  Tern.entitlements      keychain group (+ iCloud KVS, read once to migrate 1.0/1.1 data)
   TernKit/               Swift package
     Sources/TernKit      Platform-neutral core: SSH session, key formats, hosts, known hosts
     Sources/TernTerminal SwiftTerm integration: TerminalSession, themes, SwiftUI surface
@@ -40,8 +40,8 @@ docs/
 Requirements: **Xcode 27.1 or later**, which has the iPhone Duo SDK (fold reserved regions and vertical bars). The deployment target is iOS 17; Duo-specific code is behind `#available(iOS 27.1, *)`. Test fold poses in the iPhone Duo simulator in Device Hub, which has open, close, rotate and fold controls.
 
 1. Open `iOS/Tern.xcodeproj`.
-2. Select the **Tern** target, then **Signing & Capabilities**, and choose your team. Keep the **iCloud → Key-value storage** capability; Xcode registers it for the bundle ID `uk.nettek.Tern`.
-3. Build and run on a device or the simulator. iCloud sync needs a real device signed in to iCloud.
+2. Select the **Tern** target, then **Signing & Capabilities**, and choose your team. Keep the **Keychain Sharing** capability, and **iCloud → Key-value storage**, which 1.2 still reads once to move hosts saved by 1.0 and 1.1.
+3. Build and run on a device or the simulator. Syncing needs real devices signed in to the same Apple Account with iCloud Keychain turned on.
 
 The core can be tested without Xcode:
 

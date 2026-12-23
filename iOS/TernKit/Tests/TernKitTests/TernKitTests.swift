@@ -157,4 +157,60 @@ final class KnownHostsTests: XCTestCase {
         XCTAssertEqual(try JSONDecoder().decode([HostProfile].self, from: data), [h])
         XCTAssertEqual(h.address, "steve@pi.local:2222")
     }
+
+    // MARK: Sync records (hosts and known hosts in iCloud Keychain)
+
+    func testHostRecordsRoundTripAndAreStable() {
+        let a = HostProfile(name: "Build", hostname: "build.example.com", username: "steve", lastConnected: Date(timeIntervalSince1970: 1_800_000_000))
+        let b = HostProfile(name: "NAS", hostname: "nas.home.arpa", port: 2222, username: "admin", authMethod: .password)
+        let records = SyncRecords.records(for: [a, b])
+        XCTAssertEqual(Set(records.keys), [a.id.uuidString, b.id.uuidString])
+        XCTAssertEqual(Set(SyncRecords.hosts(from: records)), [a, b])
+        // Same value, same bytes: unchanged hosts aren't rewritten.
+        XCTAssertEqual(SyncRecords.records(for: [b, a]), records)
+    }
+
+    func testOnlyChangedHostsAreWrittenAndDeletionsPropagate() {
+        let a = HostProfile(name: "A", hostname: "a", username: "u")
+        var b = HostProfile(name: "B", hostname: "b", username: "u")
+        let c = HostProfile(name: "C", hostname: "c", username: "u")
+        let before = SyncRecords.records(for: [a, b, c])
+        b.port = 2200
+        let after = SyncRecords.records(for: [a, b])          // b edited, c deleted
+        let (upserts, deletions) = SyncRecords.changes(from: before, to: after)
+        XCTAssertEqual(Array(upserts.keys), [b.id.uuidString])
+        XCTAssertEqual(deletions, [c.id.uuidString])
+    }
+
+    func testKnownHostRecordsRoundTrip() {
+        var db = KnownHostsDatabase()
+        db.trust(host: "Build.Example.com", port: 22, keyLine: "ssh-ed25519 AAAAC3Nza1 comment")
+        db.trust(host: "nas", port: 2222, keyLine: "ecdsa-sha2-nistp256 AAAAE2Vj2")
+        let records = SyncRecords.records(for: db)
+        XCTAssertEqual(Set(records.keys), ["build.example.com:22", "nas:2222"])
+        XCTAssertEqual(SyncRecords.knownHosts(from: records), db)
+        XCTAssertEqual(SyncRecords.knownHosts(from: records).verdict(host: "build.example.com", port: 22, keyLine: "ssh-ed25519 AAAAC3Nza1"), .trusted)
+    }
+
+    func testMigrationAddsOnlyMissingRecordsAndKeychainWins() {
+        let shared = HostProfile(name: "Old name", hostname: "h", username: "u")
+        var renamed = shared
+        renamed.name = "New name"
+        let onlyOld = HostProfile(name: "Only in old store", hostname: "o", username: "u")
+        let keychain = SyncRecords.records(for: [renamed])
+        let legacy = SyncRecords.records(for: [shared, onlyOld])
+        let missing = SyncRecords.missing(from: keychain, in: legacy)
+        XCTAssertEqual(Array(missing.keys), [onlyOld.id.uuidString])
+        var merged = keychain
+        merged.merge(missing) { current, _ in current }
+        XCTAssertEqual(Set(SyncRecords.hosts(from: merged).map(\.name)), ["New name", "Only in old store"])
+    }
+
+    func testLegacyHostJSONStillDecodes() throws {
+        // Hosts saved by 1.0 and 1.1 used the default JSONEncoder (dates as reference-date seconds).
+        let host = HostProfile(name: "Legacy", hostname: "l", username: "u", lastConnected: Date(timeIntervalSince1970: 1_790_000_000))
+        let old = try JSONEncoder().encode([host])
+        let decoded = try JSONDecoder().decode([HostProfile].self, from: old)
+        XCTAssertEqual(SyncRecords.hosts(from: SyncRecords.records(for: decoded)), [host])
+    }
 }

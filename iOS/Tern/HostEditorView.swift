@@ -90,7 +90,7 @@ struct HostEditorView: View {
                 } header: {
                     Text("Session")
                 } footer: {
-                    Text("Hosts sync to your other devices through iCloud. Saved passwords and keys sync through iCloud Keychain.")
+                    Text("Hosts, saved passwords and keys sync to your other devices through iCloud Keychain, which is end-to-end encrypted.")
                 }
             }
             .navigationTitle(isNew ? "New Host" : "Edit Host")

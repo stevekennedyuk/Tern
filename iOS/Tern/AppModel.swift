@@ -22,11 +22,17 @@ struct PasswordPrompt: Identifiable {
 final class AppModel: ObservableObject {
     static let defaultFontSize: CGFloat = 13
 
-    // Synced through iCloud key-value storage.
-    let hosts = SyncedValue<[HostProfile]>(key: "hosts.v1", default: [])
-    let knownHosts = SyncedValue<KnownHostsDatabase>(key: "knownhosts.v1", default: KnownHostsDatabase())
+    // Everything that syncs lives in iCloud Keychain, which is end-to-end encrypted:
+    // hosts and known hosts as one record each, private keys and saved passwords as items.
+    let hosts = KeychainSyncedValue<[HostProfile]>(
+        service: "uk.nettek.Tern.host", label: "Tern host", empty: [],
+        toRecords: SyncRecords.records(for:), fromRecords: SyncRecords.hosts(from:),
+        legacy: .init(key: "hosts.v1") { try? JSONDecoder().decode([HostProfile].self, from: $0) })
+    let knownHosts = KeychainSyncedValue<KnownHostsDatabase>(
+        service: "uk.nettek.Tern.knownhost", label: "Tern known host", empty: KnownHostsDatabase(),
+        toRecords: SyncRecords.records(for:), fromRecords: SyncRecords.knownHosts(from:),
+        legacy: .init(key: "knownhosts.v1") { try? JSONDecoder().decode(KnownHostsDatabase.self, from: $0) })
 
-    // Private keys: iCloud Keychain.
     @Published private(set) var keys: [StoredKey] = []
 
     @Published private(set) var sessions: [TerminalSession] = []
@@ -70,6 +76,8 @@ final class AppModel: ObservableObject {
 
     private var cancellables: Set<AnyCancellable> = []
     private var backgroundTask: UIBackgroundTaskIdentifier = .invalid
+    /// iCloud Keychain sends no change notifications, so look again every so often while open.
+    private var syncTimer: Timer?
 
     init() {
         themeID = UserDefaults.standard.string(forKey: "themeID") ?? TerminalTheme.ternDark.id
@@ -112,7 +120,19 @@ final class AppModel: ObservableObject {
     // MARK: Keys
 
     func reloadKeys() {
-        do { keys = try KeychainKeyStore.all() } catch { errorMessage = error.localizedDescription }
+        do {
+            let fresh = try KeychainKeyStore.all()
+            if fresh != keys { keys = fresh }
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    /// Picks up hosts, known hosts and keys that arrived from the user's other devices.
+    func refreshFromCloud() {
+        hosts.reload()
+        knownHosts.reload()
+        reloadKeys()
     }
 
     @discardableResult
@@ -314,6 +334,10 @@ final class AppModel: ObservableObject {
     /// iOS suspends apps shortly after they leave the screen, which drops TCP connections.
     /// Ask for the short grace period so a quick app switch doesn't kill sessions.
     func scenePhaseChanged(_ phase: ScenePhase) {
+        if phase != .active {
+            syncTimer?.invalidate()
+            syncTimer = nil
+        }
         switch phase {
         case .background where !sessions.isEmpty && backgroundTask == .invalid:
             backgroundTask = UIApplication.shared.beginBackgroundTask(withName: "Keep SSH sessions") { [weak self] in
@@ -321,7 +345,11 @@ final class AppModel: ObservableObject {
             }
         case .active:
             endBackgroundTask()
-            reloadKeys() // pick up keys that arrived via iCloud Keychain
+            refreshFromCloud()
+            syncTimer?.invalidate()
+            syncTimer = Timer.scheduledTimer(withTimeInterval: 20, repeats: true) { [weak self] _ in
+                MainActor.assumeIsolated { self?.refreshFromCloud() }
+            }
         default:
             break
         }

@@ -20,7 +20,7 @@ struct KeysView: View {
                 }
                 Section {
                 } footer: {
-                    Text("Keys marked with a cloud are stored in iCloud Keychain and appear on all your devices signed in to the same Apple Account. Secure Enclave keys never leave this device.")
+                    Text("Keys marked with a cloud are stored in iCloud Keychain, which is end-to-end encrypted: they appear on all your devices signed in to the same Apple Account, and Apple can't read them. Secure Enclave keys never leave this device.")
                 }
             }
             .navigationTitle("Keys")

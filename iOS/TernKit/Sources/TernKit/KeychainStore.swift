@@ -63,7 +63,8 @@ public enum KeychainKeyStore {
             kSecAttrGeneric as String: try JSONEncoder().encode(meta),
             kSecValueData as String: pair.privateKeyData,
             kSecAttrSynchronizable as String: meta.synced,
-            kSecAttrAccessible as String: meta.synced ? kSecAttrAccessibleAfterFirstUnlock : kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly,
+            // Readable only while the device is unlocked; never in a device backup for on-device keys.
+            kSecAttrAccessible as String: meta.synced ? kSecAttrAccessibleWhenUnlocked : kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
         ]
         if !meta.synced { item[kSecAttrSynchronizable as String] = false }
         let status = SecItemAdd(item as CFDictionary, nil)
@@ -149,7 +150,7 @@ public enum PasswordVault {
         guard let password, !password.isEmpty else { return }
         var item = base(hostID)
         item[kSecAttrSynchronizable as String] = true
-        item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlock
+        item[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlocked
         item[kSecValueData as String] = Data(password.utf8)
         SecItemAdd(item as CFDictionary, nil)
     }

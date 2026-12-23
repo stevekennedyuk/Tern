@@ -15,13 +15,7 @@ struct WorkspaceView: View {
             }
             Group {
                 if model.sessions.isEmpty {
-                    ContentUnavailableView {
-                        Label("No session", systemImage: "terminal")
-                    } description: {
-                        Text("Pick a host to connect.")
-                    } actions: {
-                        Button("New Session") { model.showHostPicker = true }.buttonStyle(.borderedProminent)
-                    }
+                    HostLauncher()
                 } else {
                     PaneLayoutView()
                 }
@@ -216,6 +210,55 @@ private struct PaneLauncher: View {
         }
         .scrollContentBackground(.hidden)
         .simultaneousGesture(TapGesture().onEnded { model.focusPane(pane) })
+    }
+}
+
+/// Shown when no session is open: the saved hosts, so a new device is ready to connect
+/// as soon as they arrive from iCloud Keychain, without opening the sidebar first.
+private struct HostLauncher: View {
+    @EnvironmentObject private var model: AppModel
+
+    var body: some View {
+        if model.hosts.value.isEmpty {
+            ContentUnavailableView {
+                Label("No hosts yet", systemImage: "server.rack")
+            } description: {
+                Text("Hosts you add on any of your devices appear here through iCloud Keychain.")
+            } actions: {
+                Button("Add Host") { model.editingHost = HostProfile() }.buttonStyle(.borderedProminent)
+            }
+        } else {
+            List {
+                Section {
+                    ForEach(recent) { host in
+                        Button { model.open(host) } label: { HostRow(host: host) }
+                            .buttonStyle(.plain)
+                            .contextMenu {
+                                Button { model.editingHost = host } label: { Label("Edit", systemImage: "pencil") }
+                            }
+                    }
+                } header: {
+                    Text("Connect to a host")
+                }
+                Section {
+                    Button { model.editingHost = HostProfile() } label: { Label("Add Host", systemImage: "plus") }
+                }
+            }
+            .scrollContentBackground(.hidden)
+            .refreshable { model.refreshFromCloud() }
+        }
+    }
+
+    /// Most recently used first, then by name.
+    private var recent: [HostProfile] {
+        model.hosts.value.sorted {
+            switch ($0.lastConnected, $1.lastConnected) {
+            case let (a?, b?): return a > b
+            case (_?, nil): return true
+            case (nil, _?): return false
+            default: return $0.displayName.localizedStandardCompare($1.displayName) == .orderedAscending
+            }
+        }
     }
 }
 

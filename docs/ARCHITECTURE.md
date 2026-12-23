@@ -12,8 +12,8 @@ Tern is split so that the iOS and Android apps share **behaviour and data format
 │ Terminal layer               │        │ Stores                          │
 │ TerminalSession              │        │ Keys      → iCloud Keychain     │
 │  • owns the terminal view    │        │            (Android: Keystore)  │
-│  • bridges view ⇄ shell      │        │ Hosts     → iCloud KVS (JSON)   │
-│ TerminalTheme (shared table) │        │ KnownHosts→ iCloud KVS (JSON)   │
+│  • bridges view ⇄ shell      │        │ Hosts     → iCloud Keychain     │
+│ TerminalTheme (shared table) │        │ KnownHosts→ iCloud Keychain     │
 └───────────────┬──────────────┘        └────────────────────────────────┘
                 │
 ┌───────────────▼──────────────────────────────────────────────────────────┐
@@ -39,7 +39,7 @@ Tern is split so that the iOS and Android apps share **behaviour and data format
 | Foldable (iPhone Duo) | `GeometryProxy.reservedRegions(kind: .division / .occlusion)` in the workspace; panes are laid out either side of the fold and inset clear of cameras | `ArrangementView` is meant to sit outside a `NavigationSplitView`, and the terminal lives in the split view's detail column, so the workspace reads the regions itself. The split view already handles the fold for the sidebar |
 | Resize during folding | Window-change requests are debounced (80 ms) | The hinge animates through many sizes; the server only needs the final one |
 | Key sync | `kSecAttrSynchronizable` keychain items | Apple's E2E-encrypted iCloud Keychain, with no CloudKit schema or server |
-| Host sync | `NSUbiquitousKeyValueStore`, mirrored to `UserDefaults` | Small JSON fits well under the 1 MB limit, and it still works with iCloud off |
+| Host sync | One synchronizable keychain item per host and per known host (`KeychainSyncedValue`) | End-to-end encrypted like the keys; per-record items merge edits from several devices. Keychain sends no change notifications, so the app re-reads it when it becomes active and every 20 s while open |
 
 ### Connection sequence
 
@@ -60,7 +60,7 @@ Tern is split so that the iOS and Android apps share **behaviour and data format
 | SwiftNIO SSH | sshj (Apache 2.0): Ed25519, ECDSA, RSA, chacha20-poly1305 |
 | `SSHShellSession` | `ShellSession` Kotlin class with the same states and callbacks, on a coroutine `Dispatchers.IO` |
 | iCloud Keychain | Android Keystore wraps a per-key AES key, and the encrypted key blob lives in app storage. Cross-device: Google Block Store for small payloads, or a passphrase-encrypted export |
-| iCloud KVS hosts | Same `hosts.v1` JSON (see SYNC-FORMAT.md); backup via Android Auto Backup |
+| iCloud Keychain hosts | Same host JSON records (see SYNC-FORMAT.md), encrypted with a Keystore key; backup via Android Auto Backup |
 | `TerminalTheme` table | Same 16-colour tables, copied verbatim |
 
 Keys can move between platforms today: iOS **Export Private Key** produces a standard OpenSSH file, which the Android app (or any OpenSSH client) imports.

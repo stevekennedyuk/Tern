@@ -40,6 +40,7 @@ struct SidebarView: View {
                 }
             }
         }
+        .refreshable { model.refreshFromCloud() }
         .navigationTitle("Tern")
         .toolbar {
             ToolbarItem(placement: .primaryAction) {
