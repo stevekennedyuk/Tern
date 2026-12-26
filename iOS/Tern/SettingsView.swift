@@ -5,6 +5,7 @@ import TernTerminal
 struct SettingsView: View {
     @EnvironmentObject private var model: AppModel
     @Environment(\.dismiss) private var dismiss
+    @State private var showAbout = false
 
     var body: some View {
         NavigationStack {
@@ -34,17 +35,27 @@ struct SettingsView: View {
                 Section {
                     NavigationLink("Known Hosts") { KnownHostsView() }
                 } footer: {
-                    Text("Trusted server keys sync between your devices.")
+                    Text("Trusted server keys sync between your devices through iCloud Keychain.")
                 }
 
-                Section("About") {
-                    LabeledContent("Version", value: Bundle.main.versionString)
-                    Link("Source code on GitHub", destination: URL(string: "https://github.com/stevekennedyuk/Tern")!)
-                    Text("Tern uses SwiftTerm and SwiftNIO SSH.").font(.footnote).foregroundStyle(.secondary)
+                Section {
+                    NavigationLink { AboutView() } label: {
+                        LabeledContent {
+                            Text(Bundle.main.versionString).monospacedDigit()
+                        } label: {
+                            Label("About Tern", systemImage: "info.circle")
+                        }
+                    }
+                } footer: {
+                    Text("By Steve Karmeinsky, NetTek Ltd. Source code, support and nettek.uk links are in About.")
                 }
             }
             .navigationTitle("Settings")
             .navigationBarTitleDisplayMode(.inline)
+            .navigationDestination(isPresented: $showAbout) { AboutView() }
+            #if DEBUG
+            .task { if ["about", "acknowledgements"].contains(DemoMode.screen) { showAbout = true } }
+            #endif
             .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Done") { dismiss() } } }
         }
     }

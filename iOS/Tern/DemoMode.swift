@@ -104,7 +104,7 @@ enum DemoMode {
     static func present(showKeys: inout Bool, showSettings: inout Bool) {
         switch screen {
         case "keys": showKeys = true
-        case "settings": showSettings = true
+        case "settings", "about", "acknowledgements": showSettings = true
         default: break
         }
     }
