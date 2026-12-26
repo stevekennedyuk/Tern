@@ -4,6 +4,14 @@ import SwiftUI
 struct AboutView: View {
     @State private var showAcknowledgements = false
 
+    /// First published in 2026; from 2027 on this reads "© 2026–<this year>".
+    static var copyright: String {
+        let first = 2026
+        let now = Calendar(identifier: .gregorian).component(.year, from: Date())
+        let years = now > first ? "\(first)–\(now)" : "\(first)"
+        return "© \(years) Steve Karmeinsky, NetTek Ltd."
+    }
+
     var body: some View {
         Form {
             Section {
@@ -49,7 +57,7 @@ struct AboutView: View {
             Section {
                 NavigationLink("Acknowledgements") { AcknowledgementsView() }
             } footer: {
-                Text("Tern is open source under the MIT licence.\n© 2026 Steve Karmeinsky, NetTek Ltd.")
+                Text("Tern is open source under the MIT licence.\n\(Self.copyright)")
             }
         }
         .navigationTitle("About")
