@@ -120,6 +120,7 @@ private struct AcknowledgementsView: View {
                         }
                         .padding(.vertical, 2)
                     }
+                    .tint(.primary)
                 }
             } footer: {
                 Text("Thank you to the authors of these projects. Each one's licence is in its repository.")
