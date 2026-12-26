@@ -1,16 +1,18 @@
-# Tern for Android (planned)
+# Tern for Android
 
-This folder will hold the Android app: phones, tablets and foldables. Foldables get the same behaviour as the iOS app on iPhone Duo: when the device is partly folded, there is one terminal pane each side of the fold.
+There will be an Android port of Tern here. Nothing has been built yet: the app is available for iPhone, iPad and iPhone Duo only, from the [`iOS`](../iOS) folder.
 
-Nothing is built here yet. The iOS app defines the behaviour; see [`../docs/ARCHITECTURE.md`](../docs/ARCHITECTURE.md) for the one-to-one mapping and [`../docs/SYNC-FORMAT.md`](../docs/SYNC-FORMAT.md) for the shared data formats.
+The port will cover Android phones, tablets and foldables, and work the same way as the iOS app. That includes the iPhone Duo behaviour on foldables: when the device is partly folded, there's one terminal pane each side of the fold.
+
+The iOS app defines the behaviour. See [`../docs/ARCHITECTURE.md`](../docs/ARCHITECTURE.md) for how each iOS part maps to Android, and [`../docs/SYNC-FORMAT.md`](../docs/SYNC-FORMAT.md) for the data formats both apps will share.
 
 ## Intended stack
 
 - Kotlin, Jetpack Compose, Material 3, minSdk 29
 - **Terminal**: Termux `terminal-emulator` / `terminal-view` (confirm the licence before adopting)
-- **SSH**: [sshj](https://github.com/hierynomus/sshj). It also adds RSA and chacha20, which iOS lacks for now
-- **Layout**: `ListDetailPaneScaffold`, plus Jetpack WindowManager `FoldingFeature`, so terminal panes split at the hinge exactly as on iPhone Duo
-- **Keys**: Android Keystore-wrapped. Import/export is in OpenSSH format, so a key exported from the iOS app works here
+- **SSH**: [sshj](https://github.com/hierynomus/sshj), which also brings RSA and chacha20
+- **Layout**: `ListDetailPaneScaffold`, plus Jetpack WindowManager `FoldingFeature`, so terminal panes split at the hinge as they do on iPhone Duo
+- **Keys and hosts**: encrypted with an Android Keystore key. Keys import and export in OpenSSH format, so a key exported from the iOS app works here
 
 ## Planned layout
 
@@ -19,15 +21,15 @@ Android/
   settings.gradle.kts
   app/                      Compose UI (hosts, tabs, keys, settings)
   core/                     ShellSession, OpenSSH key format, HostProfile, KnownHosts
-  core/src/test/            Same fixtures as iOS TernKitTests (shared ssh-keygen keys)
+  core/src/test/            Same fixtures as the iOS TernKit tests (shared ssh-keygen keys)
 ```
 
-## Parity checklist
+## What the port needs to match
 
-- [ ] Hosts list, editor, `hosts.v1` JSON
-- [ ] Multiple sessions with tabs and unseen-output badges
-- [ ] TOFU host keys with changed-key warning (`knownhosts.v1`)
-- [ ] Key generate (Ed25519/ECDSA), OpenSSH import/export, copy/share public key
-- [ ] Themes (same tables), font size, hardware-keyboard shortcuts (Ctrl+Shift+T/W, Ctrl+1–9)
-- [ ] Split panes (manual) and automatic split at the fold
-- [ ] Startup command (e.g. `tmux new -A -s main`)
+- [ ] Hosts list and editor, using the host record format in SYNC-FORMAT.md
+- [ ] Several sessions at once, with tabs and unseen-output badges
+- [ ] Trust-on-first-use host keys, with a warning when a key changes
+- [ ] Generate Ed25519 and ECDSA keys; import OpenSSH keys, with or without a passphrase; export; copy or share the public key
+- [ ] Themes (same colour tables), text size, hardware-keyboard shortcuts (Ctrl+Shift+T/W, Ctrl+1–9)
+- [ ] Split panes, both by hand and automatically at the fold
+- [ ] A startup command for each host, such as `tmux new -A -s main`
