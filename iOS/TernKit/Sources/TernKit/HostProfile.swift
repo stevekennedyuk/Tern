@@ -19,10 +19,13 @@ public struct HostProfile: Codable, Identifiable, Hashable, Sendable {
     /// Theme override; nil uses the app default.
     public var themeID: String?
     public var lastConnected: Date?
+    /// Show each connection step in the terminal, like `ssh -v`. Missing (older data) means off.
+    public var verboseLog: Bool?
 
     public init(id: UUID = UUID(), name: String = "", hostname: String = "", port: Int = 22,
                 username: String = "", authMethod: AuthMethod = .key, keyID: UUID? = nil,
-                startupCommand: String? = nil, themeID: String? = nil, lastConnected: Date? = nil) {
+                startupCommand: String? = nil, themeID: String? = nil, lastConnected: Date? = nil,
+                verboseLog: Bool? = nil) {
         self.id = id
         self.name = name
         self.hostname = hostname
@@ -33,8 +36,10 @@ public struct HostProfile: Codable, Identifiable, Hashable, Sendable {
         self.startupCommand = startupCommand
         self.themeID = themeID
         self.lastConnected = lastConnected
+        self.verboseLog = verboseLog
     }
 
+    public var isVerbose: Bool { verboseLog ?? false }
     public var displayName: String { name.isEmpty ? hostname : name }
     public var address: String { port == 22 ? "\(username)@\(hostname)" : "\(username)@\(hostname):\(port)" }
     public var isValid: Bool { !hostname.trimmingCharacters(in: .whitespaces).isEmpty && !username.isEmpty && (1...65535).contains(port) }

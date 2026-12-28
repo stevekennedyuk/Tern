@@ -16,6 +16,7 @@ A fast, no-frills SSH terminal for iPhone, iPad and the foldable iPhone Duo, wit
 - **Keys sync through iCloud Keychain**: generate or import Ed25519 / ECDSA keys once and they appear on all your devices, end-to-end encrypted by Apple, with no server of ours involved. Secure Enclave keys are also available for keys that must never leave a device.
 - **Hosts, trusted host keys and saved passwords sync through iCloud Keychain** too, so everything Tern syncs is end-to-end encrypted. Each host is its own keychain item, so edits on two devices don't overwrite each other.
 - **Trust-on-first-use host key checking**, with a loud warning if a server's key changes.
+- **Verbose connection log**: switch it on for a host and each step of connecting appears in the terminal, like `ssh -v`. You see the server's version, the algorithms it offers and the ones agreed, its host key, and each login attempt. When a connection fails, Tern says why in plain words (refused, timed out, DNS, or "this server only offers RSA host keys"), and **Copy Log** puts the whole log on the clipboard. Passwords and keys are never logged, and the log isn't saved or sent anywhere.
 - **Lean**: one SwiftNIO event-loop thread for every session (Network.framework on iOS), output coalesced to at most one main-thread hop per run-loop turn, and no analytics, accounts or ads.
 
 ## Repository layout

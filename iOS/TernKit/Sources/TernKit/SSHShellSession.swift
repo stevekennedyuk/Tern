@@ -90,6 +90,12 @@ public final class SSHShellSession: @unchecked Sendable {
     public var onOutput: (([UInt8]) -> Void)?
     /// Called on the main queue whenever the connection state changes.
     public var onStateChange: ((SSHSessionState) -> Void)?
+    /// Called on the main queue with each step of connecting, like `ssh -v`. Never contains
+    /// passwords, passphrases or key material.
+    public var onLog: ((String) -> Void)?
+
+    /// Every log line so far, each prefixed with the seconds since `start()`.
+    public var log: [String] { lock.withLock { logLines } }
 
     private let lock = NSLock()
     private var tcpChannel: Channel?
@@ -100,6 +106,10 @@ public final class SSHShellSession: @unchecked Sendable {
     private var state: SSHSessionState = .idle
     private var failure: String?
     private var exitStatus: Int?
+    private var logLines: [String] = []
+    private var startTime = DispatchTime.now()
+    private var serverOffer: SSHServerOffer?
+    private var everConnected = false
 
     public init(config: SSHConnectionConfig, hostKeyVerifier: @escaping HostKeyVerifier, passwordProvider: PasswordProvider?) {
         self.config = config
@@ -113,13 +123,21 @@ public final class SSHShellSession: @unchecked Sendable {
 
     public func start() {
         guard lock.withLock({ state == .idle }) else { return }
+        lock.withLock { startTime = .now() }
         setState(.connecting)
+        record("Connecting to \(config.host) port \(config.port) as \(config.username)…")
 
-        let userAuth = UserAuthDelegate(username: config.username, key: config.privateKey, passwordProvider: passwordProvider)
-        let hostAuth = HostKeyDelegate(host: config.host, port: config.port, verifier: hostKeyVerifier)
+        let logger: @Sendable (String) -> Void = { [weak self] in self?.record($0) }
+        let userAuth = UserAuthDelegate(username: config.username, key: config.privateKey,
+                                        passwordProvider: passwordProvider, log: logger)
+        let hostAuth = HostKeyDelegate(host: config.host, port: config.port, verifier: hostKeyVerifier, log: logger)
 
         connectTCP { channel in
             channel.eventLoop.makeCompletedFuture {
+                // Like the other handlers, this holds the session until the channel closes.
+                try channel.pipeline.syncOperations.addHandler(GreetingProbeHandler { event in
+                    self.greeting(event)
+                })
                 let ssh = NIOSSHHandler(
                     role: .client(.init(userAuthDelegate: userAuth, serverAuthDelegate: hostAuth)),
                     allocator: channel.allocator,
@@ -130,6 +148,8 @@ public final class SSHShellSession: @unchecked Sendable {
         }
         .flatMap { channel -> EventLoopFuture<Channel> in
             self.lock.withLock { self.tcpChannel = channel }
+            let address = channel.remoteAddress?.ipAddress.map { " (\($0))" } ?? ""
+            self.record("Connected to \(self.config.host)\(address) in \(self.elapsedMilliseconds()) ms")
             channel.closeFuture.whenComplete { _ in self.transportClosed() }
             let promise = channel.eventLoop.makePromise(of: Channel.self)
             do {
@@ -149,7 +169,7 @@ public final class SSHShellSession: @unchecked Sendable {
         .whenComplete { result in
             switch result {
             case .success(let shell):
-                self.lock.withLock { self.shellChannel = shell }
+                self.lock.withLock { self.shellChannel = shell; self.everConnected = true }
                 self.setState(.connected)
             case .failure(let error):
                 self.fail(error)
@@ -203,13 +223,60 @@ public final class SSHShellSession: @unchecked Sendable {
         }
     }
 
-    func recordExit(_ status: Int) { lock.withLock { exitStatus = status } }
+    func recordExit(_ status: Int) {
+        lock.withLock { exitStatus = status }
+        record("Remote shell exited with status \(status)")
+    }
 
     func fail(_ error: Error) {
-        let message = (error as? LocalizedError)?.errorDescription ?? String(describing: error)
-        lock.withLock { if failure == nil { failure = message } }
+        let (offer, connected) = lock.withLock { (serverOffer, everConnected) }
+        let message = SSHErrorExplainer.message(for: error, host: config.host, port: config.port,
+                                                offer: offer, connected: connected)
+        let first: Bool = lock.withLock {
+            guard failure == nil else { return false }
+            failure = message
+            return true
+        }
+        if first {
+            record("Error: \(String(describing: error))")
+            if message != String(describing: error) { record(message) }
+        }
         close()
         transportClosed()
+    }
+
+    /// Adds a line to the log and passes it to `onLog`.
+    func record(_ line: String) {
+        lock.withLock {
+            let seconds = Double(DispatchTime.now().uptimeNanoseconds &- startTime.uptimeNanoseconds) / 1e9
+            logLines.append(String(format: "+%.3f ", seconds) + line)
+            if logLines.count > 500 { logLines.removeFirst(logLines.count - 500) }
+        }
+        DispatchQueue.main.async { [self] in onLog?(line) }
+    }
+
+    private func elapsedMilliseconds() -> Int {
+        let start = lock.withLock { startTime }
+        return Int((DispatchTime.now().uptimeNanoseconds &- start.uptimeNanoseconds) / 1_000_000)
+    }
+
+    private func greeting(_ event: SSHGreetingParser.Event) {
+        switch event {
+        case .preamble(let line):
+            record("Server says: \(line)")
+        case .version(let version):
+            record("Server version: \(version)")
+        case .offer(let offer):
+            lock.withLock { serverOffer = offer }
+            record("Server key exchange: \(offer.keyExchange.joined(separator: ", "))")
+            record("Server host key types: \(offer.hostKeys.joined(separator: ", "))")
+            record("Server ciphers: \(offer.ciphersServerToClient.joined(separator: ", "))")
+            if let mismatch = SSHSupportedAlgorithms.mismatch(in: offer) {
+                record("Problem: \(mismatch)")
+            } else if let agreed = SSHSupportedAlgorithms.agreed(with: offer) {
+                record("Agreed: \(agreed.keyExchange), \(agreed.hostKey) host key, \(agreed.cipher)")
+            }
+        }
     }
 
     func shellClosed() {
@@ -218,6 +285,8 @@ public final class SSHShellSession: @unchecked Sendable {
     }
 
     private func transportClosed() {
+        let alreadyClosed: Bool = lock.withLock { if case .closed = state { return true }; return false }
+        if !alreadyClosed { record("Connection closed") }
         let reason: String? = lock.withLock {
             if let failure { return failure }
             if let exitStatus, exitStatus != 0 { return "Exited with status \(exitStatus)" }
@@ -241,6 +310,9 @@ public final class SSHShellSession: @unchecked Sendable {
         #if canImport(Network)
         return NIOTSConnectionBootstrap(group: SharedEventLoop.group)
             .connectTimeout(config.connectTimeout)
+            // Fail at once on "connection refused" and similar, instead of Network.framework
+            // waiting (and retrying) until the timeout.
+            .channelOption(NIOTSChannelOptions.waitForActivity, value: false)
             .channelOption(ChannelOptions.socketOption(.so_keepalive), value: 1)
             .channelOption(ChannelOptions.tcpOption(.tcp_nodelay), value: 1)
             .channelInitializer(initializer)
@@ -265,14 +337,21 @@ private final class ShellChannelHandler: ChannelInboundHandler {
 
     init(session: SSHShellSession) { self.session = session }
 
+    private var awaitingReplies = ["terminal", "shell"]
+
     func channelActive(context: ChannelHandlerContext) {
         let config = session.config
+        session.record("Logged in; session channel open")
+        if !config.environment.isEmpty {
+            session.record("Sending environment: \(config.environment.keys.sorted().joined(separator: ", "))")
+        }
         for (name, value) in config.environment.sorted(by: { $0.key < $1.key }) {
             // Servers only honour variables listed in AcceptEnv; refusals are harmless.
             context.triggerUserOutboundEvent(
                 SSHChannelRequestEvent.EnvironmentRequest(wantReply: false, name: name, value: value), promise: nil)
         }
         let size = session.currentSize
+        session.record("Requesting terminal \(size.cols)×\(size.rows) (\(config.term)) and a shell")
         context.triggerUserOutboundEvent(
             SSHChannelRequestEvent.PseudoTerminalRequest(
                 wantReply: true, term: config.term,
@@ -295,7 +374,10 @@ private final class ShellChannelHandler: ChannelInboundHandler {
         switch event {
         case let status as SSHChannelRequestEvent.ExitStatus:
             session.recordExit(status.exitStatus)
+        case is ChannelSuccessEvent:
+            if !awaitingReplies.isEmpty { session.record("Server accepted the \(awaitingReplies.removeFirst()) request") }
         case is ChannelFailureEvent:
+            if let what = awaitingReplies.first { session.record("Server refused the \(what) request") }
             session.fail(SSHSessionError.shellRejected)
         case ChannelEvent.inputClosed:
             context.close(promise: nil)
@@ -333,19 +415,40 @@ private final class UserAuthDelegate: NIOSSHClientUserAuthenticationDelegate, @u
     private let username: String
     private let key: NIOSSHPrivateKey?
     private let passwordProvider: SSHShellSession.PasswordProvider?
+    private let log: @Sendable (String) -> Void
     private var triedKey = false
     private var passwordAttempts = 0
+    private var lastAttempt: String?
 
-    init(username: String, key: NIOSSHPrivateKey?, passwordProvider: SSHShellSession.PasswordProvider?) {
+    init(username: String, key: NIOSSHPrivateKey?, passwordProvider: SSHShellSession.PasswordProvider?,
+         log: @escaping @Sendable (String) -> Void) {
         self.username = username
         self.key = key
         self.passwordProvider = passwordProvider
+        self.log = log
+    }
+
+    static func describe(_ methods: NIOSSHAvailableUserAuthenticationMethods) -> String {
+        var names: [String] = []
+        if methods.contains(.publicKey) { names.append("publickey") }
+        if methods.contains(.password) { names.append("password") }
+        if methods.contains(.hostBased) { names.append("hostbased") }
+        return names.isEmpty ? "no method Tern supports (perhaps only keyboard-interactive)" : names.joined(separator: ", ")
     }
 
     func nextAuthenticationType(availableMethods: NIOSSHAvailableUserAuthenticationMethods,
                                 nextChallengePromise: EventLoopPromise<NIOSSHUserAuthenticationOffer?>) {
+        // The first call comes before the server has listed anything, so only later calls
+        // say what the server actually allows.
+        if let lastAttempt {
+            log("Server rejected the \(lastAttempt)")
+            log("Server allows: \(Self.describe(availableMethods))")
+        }
         if let key, !triedKey, availableMethods.contains(.publicKey) {
             triedKey = true
+            let type = String(openSSHPublicKey: key.publicKey).split(separator: " ").first.map(String.init) ?? "key"
+            lastAttempt = "\(type) key"
+            log("Trying \(type) key for \(username)")
             nextChallengePromise.succeed(.init(username: username, serviceName: "ssh-connection",
                                                offer: .privateKey(.init(privateKey: key))))
             return
@@ -353,6 +456,8 @@ private final class UserAuthDelegate: NIOSSHClientUserAuthenticationDelegate, @u
         if let passwordProvider, availableMethods.contains(.password), passwordAttempts < 3 {
             passwordAttempts += 1
             let attempt = passwordAttempts
+            lastAttempt = "password"
+            log("Trying password for \(username) (attempt \(attempt))")
             let username = self.username
             Task {
                 if let password = await passwordProvider(attempt) {
@@ -364,6 +469,8 @@ private final class UserAuthDelegate: NIOSSHClientUserAuthenticationDelegate, @u
             }
             return
         }
+        if key == nil && passwordProvider == nil { log("No key or password is set for this host") }
+        log("No more authentication methods to try")
         nextChallengePromise.fail(SSHSessionError.authenticationFailed)
     }
 }
@@ -372,11 +479,14 @@ private final class HostKeyDelegate: NIOSSHClientServerAuthenticationDelegate, @
     private let host: String
     private let port: Int
     private let verifier: SSHShellSession.HostKeyVerifier
+    private let log: @Sendable (String) -> Void
 
-    init(host: String, port: Int, verifier: @escaping SSHShellSession.HostKeyVerifier) {
+    init(host: String, port: Int, verifier: @escaping SSHShellSession.HostKeyVerifier,
+         log: @escaping @Sendable (String) -> Void) {
         self.host = host
         self.port = port
         self.verifier = verifier
+        self.log = log
     }
 
     func validateHostKey(hostKey: NIOSSHPublicKey, validationCompletePromise: EventLoopPromise<Void>) {
@@ -384,10 +494,15 @@ private final class HostKeyDelegate: NIOSSHClientServerAuthenticationDelegate, @
         let challenge = HostKeyChallenge(host: host, port: port, keyLine: line,
                                          fingerprint: SSHFingerprint.sha256(keyLine: line) ?? "unknown")
         let verifier = self.verifier
+        let log = self.log
+        let type = line.split(separator: " ").first.map(String.init) ?? "unknown"
+        log("Server host key: \(type) \(challenge.fingerprint)")
         Task {
             if await verifier(challenge) {
+                log("Host key trusted")
                 validationCompletePromise.succeed(())
             } else {
+                log("Host key not trusted")
                 validationCompletePromise.fail(SSHSessionError.hostKeyRejected)
             }
         }

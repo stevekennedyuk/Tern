@@ -33,7 +33,8 @@ The shapes below are the legacy blobs; a keychain record is one element of `host
     "keyID": "0B9E…",
     "startupCommand": "tmux new -A -s main",
     "themeID": "nord",
-    "lastConnected": 788000000.0
+    "lastConnected": 788000000.0,
+    "verboseLog": true
   }
 ]
 ```
@@ -41,6 +42,7 @@ The shapes below are the legacy blobs; a keychain record is one element of `host
 - `authMethod`: `"key"` or `"password"`.
 - `keyID`: identifier of a key in the platform key store. It is only meaningful where that key exists, so on a device without the key, fall back to asking.
 - `lastConnected`: in the legacy blob, Apple reference-date seconds (Swift `JSONEncoder` default; `unix = value + 978307200`). In keychain records, Unix seconds.
+- `verboseLog`: show each connection step in the terminal (Tern 1.2 (7) and later). Absent means off.
 - Optional fields may be absent.
 
 ## `knownhosts.v1`: trusted host keys (JSON)

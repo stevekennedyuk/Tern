@@ -326,6 +326,14 @@ private struct SessionTab: View {
 private struct SessionStatusBanner: View {
     @EnvironmentObject private var model: AppModel
     @ObservedObject var session: TerminalSession
+    @State private var copied = false
+
+    private func copyLog() {
+        let header = "Tern \(Bundle.main.versionString) connection log for \(session.host.address)"
+        UIPasteboard.general.string = ([header] + session.connectionLog).joined(separator: "\n")
+        copied = true
+        Task { try? await Task.sleep(for: .seconds(2)); copied = false }
+    }
 
     var body: some View {
         switch session.state {
@@ -338,13 +346,28 @@ private struct SessionStatusBanner: View {
             .background(.regularMaterial, in: Capsule())
             .padding(.top, 12)
         case .closed(let reason):
-            HStack(spacing: 12) {
-                Image(systemName: "bolt.horizontal.circle").foregroundStyle(.secondary)
-                Text(reason ?? "Disconnected").font(.callout).lineLimit(2)
-                Button("Reconnect") { session.reconnect() }.buttonStyle(.borderedProminent)
-                Button("Close") { model.close(session) }.buttonStyle(.bordered)
+            VStack(alignment: .leading, spacing: 10) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Image(systemName: "bolt.horizontal.circle").foregroundStyle(.secondary)
+                    Text(reason ?? "Disconnected")
+                        .font(.callout)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                HStack(spacing: 10) {
+                    Button("Reconnect") { session.reconnect() }.buttonStyle(.borderedProminent)
+                    Button("Close") { model.close(session) }.buttonStyle(.bordered)
+                    Spacer(minLength: 0)
+                    if !session.connectionLog.isEmpty {
+                        Button(copied ? "Copied" : "Copy Log") { copyLog() }
+                            .buttonStyle(.bordered)
+                            .fixedSize()
+                        .accessibilityLabel(copied ? "Log copied" : "Copy connection log")
+                    }
+                }
+                .lineLimit(1)
             }
-            .padding(10)
+            .padding(12)
+            .frame(maxWidth: 520, alignment: .leading)
             .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
             .padding(.top, 12)
             .padding(.horizontal)

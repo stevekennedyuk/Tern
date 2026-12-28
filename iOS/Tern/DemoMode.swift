@@ -7,7 +7,9 @@ import TernKit
 ///
 /// - `TERN_DEMO`: which screen to show: sidebar, terminal, split, keys, settings, editor, hostkey,
 ///   or `video` for the App Store preview (a typed session, then a second session split beside it),
-///   or `import` for the host editor's Import Key sheet with a passphrase-protected key
+///   or `import` for the host editor's Import Key sheet with a passphrase-protected key,
+///   or `verbose` / `verbose-editor` / `verbose-fail` for a verbose-logged connection to Rebex's public test server
+///   (`TERN_DEMO_REBEX_HOSTKEY` pre-trusts its host key line)
 /// - `TERN_DEMO_IMPORT`: path to a passphrase-protected key shown in the `import` sheet
 /// - `TERN_DEMO_KEY`: path to an OpenSSH private key accepted by the demo server
 /// - `TERN_DEMO_HOSTKEY`: the demo server's host key line, pre-trusted (except for `hostkey`)
@@ -60,6 +62,14 @@ enum DemoMode {
             HostProfile(name: "Router", hostname: "192.168.1.1", username: "root", authMethod: .password),
         ]
 
+        // Rebex's public SSH test server (demo / password, published by Rebex).
+        let rebex = HostProfile(name: "Rebex test server", hostname: "test.rebex.net", username: "demo",
+                                authMethod: .password, verboseLog: true)
+        if screen.hasPrefix("verbose") {
+            model.hosts.value.insert(rebex, at: 0)
+            PasswordVault.set("password", for: rebex.id)
+        }
+
         if screen == "hostkey" {
             model.knownHosts.value.forget(host: "localhost", port: port)
         } else if let line = env["TERN_DEMO_HOSTKEY"] {
@@ -86,6 +96,16 @@ enum DemoMode {
             }
         case "editor", "import":
             model.editingHost = hosts[2]
+        case "verbose":
+            if let line = env["TERN_DEMO_REBEX_HOSTKEY"] {
+                model.knownHosts.value.trust(host: rebex.hostname, port: rebex.port, keyLine: line, replacingExisting: true)
+            }
+            model.open(rebex)
+        case "verbose-editor":
+            model.editingHost = rebex
+        case "verbose-fail":
+            model.open(HostProfile(name: "Old router", hostname: "localhost", port: 1, username: "admin",
+                                   authMethod: .password, verboseLog: true))
         default:
             break // keys / settings are presented by RootView
         }

@@ -77,6 +77,16 @@ struct HostEditorView: View {
                 }
 
                 Section {
+                    Toggle("Verbose connection log", isOn: Binding(
+                        get: { host.isVerbose },
+                        set: { host.verboseLog = $0 ? true : nil }))
+                } header: {
+                    Text("Connection")
+                } footer: {
+                    Text("Shows each step of connecting in the terminal, like ssh -v: the server's version and algorithms, its host key, and each login attempt. Useful when a connection fails. Passwords and keys are never shown, and the log isn't saved or sent anywhere.")
+                }
+
+                Section {
                     TextField("Startup command, e.g. tmux new -A -s main", text: Binding(
                         get: { host.startupCommand ?? "" },
                         set: { host.startupCommand = $0.isEmpty ? nil : $0 }))

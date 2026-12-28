@@ -31,6 +31,10 @@ public final class TerminalSession: ObservableObject, Identifiable {
     private var lastSize: (cols: Int, rows: Int)?
     private var pendingResize: DispatchWorkItem?
 
+    /// Each step of the latest connection attempt, stamped with seconds since it began.
+    /// Recorded for every host; shown in the terminal only when the host has verbose logging on.
+    public var connectionLog: [String] { shell?.log ?? [] }
+
     public init(host: HostProfile, theme: TerminalTheme, fontSize: CGFloat,
                 makeShell: @escaping @MainActor () throws -> SSHShellSession) {
         self.host = host
@@ -59,6 +63,11 @@ public final class TerminalSession: ObservableObject, Identifiable {
             shell.onStateChange = { [weak self] newState in
                 MainActor.assumeIsolated { self?.update(newState) }
             }
+            if host.isVerbose {
+                shell.onLog = { [weak self] line in
+                    MainActor.assumeIsolated { self?.terminalView.feed(text: "\u{1b}[2mdebug: \(line)\u{1b}[0m\r\n") }
+                }
+            }
             if let size = lastSize { shell.resize(cols: size.cols, rows: size.rows) }
             shell.start()
         } catch {
@@ -73,6 +82,7 @@ public final class TerminalSession: ObservableObject, Identifiable {
     public func reconnect() {
         shell?.onOutput = nil
         shell?.onStateChange = nil
+        shell?.onLog = nil
         shell?.close()
         shell = nil
         state = .idle
