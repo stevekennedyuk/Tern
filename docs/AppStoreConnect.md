@@ -9,7 +9,7 @@
 | Team ID | BWY5VL5Y24 |
 | Bundle ID | `uk.nettek.Tern` |
 | Apple ID (App Store Connect) | 6849854987 |
-| Version / build | **1.1 (4)** is attached to the App Store version (renamed from the unreleased 1.0). TestFlight also has 1.0 (1)–(3). The project holds 1.1 (5), the next unused build. Bump it straight after each confirmed upload. |
+| Version / build | App Store version **1.2** is prepared with build 5 but not submitted for review. TestFlight has 1.2 (5), (6) and **(7)**, which adds the verbose connection log. The project holds 1.2 (8), the next unused build. Bump it straight after each confirmed upload. |
 | Copyright | © 2026 NetTek Ltd |
 | Primary category | Developer Tools |
 | Secondary category | Utilities |
