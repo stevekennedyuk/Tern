@@ -23,6 +23,7 @@ struct RootView: View {
         #endif
         .sheet(isPresented: $showSettings) { SettingsView() }
         .sheet(isPresented: $model.showHostPicker) { HostPickerView() }
+        .sheet(item: $model.browsingFiles) { session in FileBrowserView(session: session) }
         .sheet(item: Binding(get: { model.passwordPrompts.first }, set: { _ in })) { prompt in
             PasswordPromptView(prompt: prompt)
         }

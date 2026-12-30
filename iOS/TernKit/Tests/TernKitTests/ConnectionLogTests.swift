@@ -131,6 +131,7 @@ final class ConnectionLogTests: XCTestCase {
                          "Server accepted the terminal request", "Server accepted the shell request"] {
             XCTAssertTrue(log.contains(expected), "missing \"\(expected)\" in:\n\(log)")
         }
+        RunLoop.main.run(until: Date().addingTimeInterval(0.3)) // let queued onLog calls arrive
         XCTAssertEqual(shown.count, session.log.count, "every line reaches onLog")
         XCTAssertFalse(log.contains("PRIVATE"), "no key material in the log")
     }
@@ -189,18 +190,20 @@ final class ConnectionLogTests: XCTestCase {
 final class LocalSSHD {
     let port: Int
     private let dir: URL
-    private let process = Process()
+    private var sshdPID: pid_t = 0
 
-    init(hostKeyType: String) throws {
+    var pid: Int32 { sshdPID }
+
+    init(hostKeyType: String, extraConfig: String = "", logFile: String? = nil) throws {
         guard FileManager.default.isExecutableFile(atPath: "/usr/sbin/sshd") else { throw XCTSkip("sshd not installed") }
         dir = FileManager.default.temporaryDirectory.appendingPathComponent("tern-sshd-\(UUID().uuidString)")
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         port = Int.random(in: 20_000...40_000)
         let hostKey = dir.appendingPathComponent("host_key").path
-        let keygen = Process()
-        keygen.executableURL = URL(fileURLWithPath: "/usr/bin/ssh-keygen")
-        keygen.arguments = ["-q", "-t", hostKeyType, "-N", "", "-f", hostKey]
-        try keygen.run(); keygen.waitUntilExit()
+        // posix_spawn + waitpid: Foundation's Process doesn't reliably notice quick exits on Linux.
+        guard Self.run("/usr/bin/ssh-keygen", ["-q", "-t", hostKeyType, "-N", "", "-f", hostKey]) == 0 else {
+            throw XCTSkip("ssh-keygen failed")
+        }
         let config = """
         Port \(port)
         ListenAddress 127.0.0.1
@@ -212,14 +215,30 @@ final class LocalSSHD {
         PasswordAuthentication no
         KbdInteractiveAuthentication no
         UsePAM no
+        \(extraConfig)
         """
         try config.write(to: dir.appendingPathComponent("sshd_config"), atomically: true, encoding: .utf8)
+        #if os(Linux)
         try FileManager.default.createDirectory(atPath: "/run/sshd", withIntermediateDirectories: true)
-        process.executableURL = URL(fileURLWithPath: "/usr/sbin/sshd")
-        process.arguments = ["-D", "-e", "-f", dir.appendingPathComponent("sshd_config").path]
-        process.standardError = FileHandle.nullDevice
-        try process.run()
+        #endif
+        // posix_spawn rather than Foundation's Process, which misbehaves here with several children.
+        let args = ["/usr/sbin/sshd", "-D", "-e", "-f", dir.appendingPathComponent("sshd_config").path]
+            + (logFile.map { ["-E", $0] } ?? ["-E", "/dev/null"])
+        let argv = args.map { strdup($0) } + [nil]
+        defer { argv.forEach { free($0) } }
+        guard posix_spawn(&sshdPID, args[0], nil, nil, argv, environ) == 0 else { throw XCTSkip("couldn't start sshd") }
         Thread.sleep(forTimeInterval: 0.5)
+    }
+
+    /// Runs a program to completion and returns its exit status.
+    static func run(_ path: String, _ arguments: [String]) -> Int32 {
+        var pid = pid_t()
+        let argv = ([path] + arguments).map { strdup($0) } + [nil]
+        defer { argv.forEach { free($0) } }
+        guard posix_spawn(&pid, path, nil, nil, argv, environ) == 0 else { return -1 }
+        var status: Int32 = 0
+        waitpid(pid, &status, 0)
+        return (status >> 8) & 0xff
     }
 
     func authorize(_ line: String) throws {
@@ -227,7 +246,9 @@ final class LocalSSHD {
     }
 
     func stop() {
-        process.terminate()
+        kill(sshdPID, SIGTERM)
+        var status: Int32 = 0
+        waitpid(sshdPID, &status, 0)
         try? FileManager.default.removeItem(at: dir)
     }
 }

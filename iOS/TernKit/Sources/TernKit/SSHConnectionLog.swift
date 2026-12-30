@@ -135,7 +135,10 @@ public struct SSHGreetingParser: Sendable {
 
 /// Turns the errors that can end a connection into sentences a person can act on.
 public enum SSHErrorExplainer {
-    public static func message(for error: Error, host: String, port: Int, offer: SSHServerOffer?, connected: Bool) -> String {
+    /// `reachedServer` is whether the TCP connection was ever made; before that, a reset
+    /// means the same as a refusal (macOS reports either for a closed port).
+    public static func message(for error: Error, host: String, port: Int, offer: SSHServerOffer?, connected: Bool,
+                               reachedServer: Bool = true) -> String {
         if let error = error as? SSHSessionError { return error.errorDescription ?? "\(error)" }
         // Before the session is up, an algorithm mismatch explains most abrupt closes.
         if !connected, let offer, let mismatch = SSHSupportedAlgorithms.mismatch(in: offer) { return mismatch }
@@ -168,7 +171,9 @@ public enum SSHErrorExplainer {
         #if canImport(Network)
         if let error = error as? NWError {
             switch error {
-            case .posix(let code): return posixMessage(code.rawValue, host: host, port: port) ?? error.localizedDescription
+            case .posix(let code):
+                let errno = !reachedServer && code.rawValue == ECONNRESET ? ECONNREFUSED : code.rawValue
+                return posixMessage(errno, host: host, port: port) ?? error.localizedDescription
             case .dns: return "Couldn't find \(host). Check the host name, or your network's DNS."
             default: return error.localizedDescription
             }
@@ -176,13 +181,17 @@ public enum SSHErrorExplainer {
         #endif
         if let error = error as? NIOConnectionError {
             if let first = error.connectionErrors.first {
-                return message(for: first.error, host: host, port: port, offer: offer, connected: connected)
+                return message(for: first.error, host: host, port: port, offer: offer, connected: connected,
+                               reachedServer: reachedServer)
             }
             if error.dnsAError != nil || error.dnsAAAAError != nil {
                 return "Couldn't find \(host). Check the host name, or your network's DNS."
             }
         }
-        if let error = error as? IOError, let message = posixMessage(error.errnoCode, host: host, port: port) { return message }
+        if let error = error as? IOError {
+            let errno = !reachedServer && error.errnoCode == ECONNRESET ? ECONNREFUSED : error.errnoCode
+            if let message = posixMessage(errno, host: host, port: port) { return message }
+        }
         return (error as? LocalizedError)?.errorDescription ?? String(describing: error)
     }
 

@@ -41,6 +41,10 @@ struct WorkspaceView: View {
                 Button("Reconnect", systemImage: "arrow.clockwise") { model.activeSession?.reconnect() }
                     .disabled(model.activeSession == nil)
             }
+            ToolbarItem(placement: .secondaryAction) {
+                Button("Files", systemImage: "folder") { model.browsingFiles = model.activeSession }
+                    .disabled(model.activeSession?.state != .connected)
+            }
         }
     }
 }

@@ -34,7 +34,12 @@ The shapes below are the legacy blobs; a keychain record is one element of `host
     "startupCommand": "tmux new -A -s main",
     "themeID": "nord",
     "lastConnected": 788000000.0,
-    "verboseLog": true
+    "verboseLog": true,
+    "keepAliveSeconds": 60,
+    "jumpHostID": "2A41C8D9-…",
+    "forwards": [
+      { "id": "9F0E…", "localPort": 8080, "remoteHost": "localhost", "remotePort": 80, "isEnabled": true }
+    ]
   }
 ]
 ```
@@ -43,6 +48,9 @@ The shapes below are the legacy blobs; a keychain record is one element of `host
 - `keyID`: identifier of a key in the platform key store. It is only meaningful where that key exists, so on a device without the key, fall back to asking.
 - `lastConnected`: in the legacy blob, Apple reference-date seconds (Swift `JSONEncoder` default; `unix = value + 978307200`). In keychain records, Unix seconds.
 - `verboseLog`: show each connection step in the terminal (Tern 1.2 (7) and later). Absent means off.
+- `keepAliveSeconds` (1.2 (8) and later): 0, 15, 30, 60 or 120. Absent, or any other value, means 30.
+- `jumpHostID` (1.2 (8) and later): the `id` of another host to connect through. Absent means direct. A host that is itself used as a jump host connects directly.
+- `forwards` (1.2 (8) and later): local port forwards. `localPort` is 1024–65535 and is only ever bound on 127.0.0.1; `remoteHost` is as seen from the server. When two enabled forwards use the same local port, the first one wins.
 - Optional fields may be absent.
 
 ## `knownhosts.v1`: trusted host keys (JSON)

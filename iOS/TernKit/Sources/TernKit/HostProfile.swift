@@ -21,11 +21,18 @@ public struct HostProfile: Codable, Identifiable, Hashable, Sendable {
     public var lastConnected: Date?
     /// Show each connection step in the terminal, like `ssh -v`. Missing (older data) means off.
     public var verboseLog: Bool?
+    /// Seconds between keep-alive checks; 0 turns them off. Missing means the default.
+    public var keepAliveSeconds: Int?
+    /// Another saved host to connect through (ProxyJump). Missing means connect directly.
+    public var jumpHostID: UUID?
+    /// Local port forwards opened while a session to this host is connected.
+    public var forwards: [PortForward]?
 
     public init(id: UUID = UUID(), name: String = "", hostname: String = "", port: Int = 22,
                 username: String = "", authMethod: AuthMethod = .key, keyID: UUID? = nil,
                 startupCommand: String? = nil, themeID: String? = nil, lastConnected: Date? = nil,
-                verboseLog: Bool? = nil) {
+                verboseLog: Bool? = nil, keepAliveSeconds: Int? = nil, jumpHostID: UUID? = nil,
+                forwards: [PortForward]? = nil) {
         self.id = id
         self.name = name
         self.hostname = hostname
@@ -37,9 +44,22 @@ public struct HostProfile: Codable, Identifiable, Hashable, Sendable {
         self.themeID = themeID
         self.lastConnected = lastConnected
         self.verboseLog = verboseLog
+        self.keepAliveSeconds = keepAliveSeconds
+        self.jumpHostID = jumpHostID
+        self.forwards = forwards
     }
 
     public var isVerbose: Bool { verboseLog ?? false }
+
+    /// The keep-alive choices offered in the host editor, in seconds (0 = off).
+    public static let keepAliveChoices = [0, 15, 30, 60, 120]
+    public static let defaultKeepAliveSeconds = 30
+    /// Seconds between keep-alives, or 0 for off. Unknown values fall back to the default.
+    public var effectiveKeepAliveSeconds: Int {
+        guard let keepAliveSeconds else { return Self.defaultKeepAliveSeconds }
+        return Self.keepAliveChoices.contains(keepAliveSeconds) ? keepAliveSeconds : Self.defaultKeepAliveSeconds
+    }
+    public var portForwards: [PortForward] { forwards ?? [] }
     public var displayName: String { name.isEmpty ? hostname : name }
     public var address: String { port == 22 ? "\(username)@\(hostname)" : "\(username)@\(hostname):\(port)" }
     public var isValid: Bool { !hostname.trimmingCharacters(in: .whitespaces).isEmpty && !username.isEmpty && (1...65535).contains(port) }

@@ -120,7 +120,32 @@ struct SessionMenu: View {
     var body: some View {
         Button { session.reconnect() } label: { Label("Reconnect", systemImage: "arrow.clockwise") }
         Button { model.duplicate(session) } label: { Label("Duplicate", systemImage: "plus.square.on.square") }
+        Button { model.browsingFiles = session } label: { Label("Browse Files", systemImage: "folder") }
+            .disabled(session.state != .connected)
+        if !session.forwards.isEmpty {
+            Section("Port Forwarding") {
+                ForEach(session.forwards) { status in
+                    Label(Self.describe(status), systemImage: Self.icon(status.state))
+                }
+            }
+        }
         Button(role: .destructive) { model.close(session) } label: { Label("Close", systemImage: "xmark") }
+    }
+
+    static func describe(_ status: PortForwardStatus) -> String {
+        switch status.state {
+        case .starting: return "\(status.forward.summary): starting"
+        case .listening: return status.forward.summary
+        case .failed(let why): return "\(status.forward.summary): \(why)"
+        }
+    }
+
+    static func icon(_ state: PortForwardStatus.State) -> String {
+        switch state {
+        case .starting: return "hourglass"
+        case .listening: return "arrow.left.arrow.right"
+        case .failed: return "exclamationmark.triangle"
+        }
     }
 }
 

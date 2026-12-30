@@ -9,7 +9,8 @@ import TernKit
 ///   or `video` for the App Store preview (a typed session, then a second session split beside it),
 ///   or `import` for the host editor's Import Key sheet with a passphrase-protected key,
 ///   or `verbose` / `verbose-editor` / `verbose-fail` for a verbose-logged connection to Rebex's public test server
-///   (`TERN_DEMO_REBEX_HOSTKEY` pre-trusts its host key line)
+///   (`TERN_DEMO_REBEX_HOSTKEY` pre-trusts its host key line), `files` for the SFTP browser
+///   on that server, or `host-advanced` for the host editor's keep-alive, jump host and forwards
 /// - `TERN_DEMO_IMPORT`: path to a passphrase-protected key shown in the `import` sheet
 /// - `TERN_DEMO_KEY`: path to an OpenSSH private key accepted by the demo server
 /// - `TERN_DEMO_HOSTKEY`: the demo server's host key line, pre-trusted (except for `hostkey`)
@@ -65,7 +66,7 @@ enum DemoMode {
         // Rebex's public SSH test server (demo / password, published by Rebex).
         let rebex = HostProfile(name: "Rebex test server", hostname: "test.rebex.net", username: "demo",
                                 authMethod: .password, verboseLog: true)
-        if screen.hasPrefix("verbose") {
+        if screen.hasPrefix("verbose") || screen.hasPrefix("files") {
             model.hosts.value.insert(rebex, at: 0)
             PasswordVault.set("password", for: rebex.id)
         }
@@ -103,6 +104,23 @@ enum DemoMode {
             model.open(rebex)
         case "verbose-editor":
             model.editingHost = rebex
+        case "files", "files-open":
+            if let line = env["TERN_DEMO_REBEX_HOSTKEY"] {
+                model.knownHosts.value.trust(host: rebex.hostname, port: rebex.port, keyLine: line, replacingExisting: true)
+            }
+            var quiet = rebex
+            quiet.verboseLog = nil
+            model.hosts.value[0] = quiet
+            model.open(quiet)
+            DispatchQueue.main.asyncAfter(deadline: .now() + 4) { model.browsingFiles = model.activeSession }
+        case "host-advanced":
+            var host = hosts[1]
+            host.keepAliveSeconds = 60
+            host.jumpHostID = hosts[2].id
+            host.forwards = [PortForward(localPort: 8080, remotePort: 80),
+                             PortForward(localPort: 15432, remoteHost: "db.internal", remotePort: 5432),
+                             PortForward(localPort: 8080, remotePort: 3000)]
+            model.editingHost = host
         case "verbose-fail":
             model.open(HostProfile(name: "Old router", hostname: "localhost", port: 1, username: "admin",
                                    authMethod: .password, verboseLog: true))

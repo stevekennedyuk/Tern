@@ -61,6 +61,8 @@ final class AppModel: ObservableObject {
 
     @Published var showHostPicker = false
     @Published var editingHost: HostProfile?
+    /// The session whose server files are being browsed (SFTP).
+    @Published var browsingFiles: TerminalSession?
 
     @Published var themeID: String {
         didSet { UserDefaults.standard.set(themeID, forKey: "themeID"); restyleSessions() }
@@ -271,17 +273,38 @@ final class AppModel: ObservableObject {
         for s in sessions { s.apply(theme: theme(for: s.host)) }
     }
 
-    private func makeShell(for host: HostProfile) throws -> SSHShellSession {
-        var key = host.authMethod == .key
-            ? host.keyID.map { try? KeychainKeyStore.keyPair(for: $0).nioPrivateKey() } ?? nil
-            : nil
+    private func privateKey(for host: HostProfile) throws -> SSHPrivateKey? {
+        guard host.authMethod == .key else { return nil }
         #if DEBUG
-        if host.authMethod == .key, let demo = DemoMode.keyPair { key = try demo.nioPrivateKey() }
+        if let demo = DemoMode.keyPair { return try demo.nioPrivateKey() }
         #endif
-        if host.authMethod == .key, host.keyID != nil, key == nil {
-            key = try host.keyID.map { try KeychainKeyStore.keyPair(for: $0).nioPrivateKey() }
+        return try host.keyID.map { try KeychainKeyStore.keyPair(for: $0).nioPrivateKey() }
+    }
+
+    /// The saved host to connect through, if this host has one that still exists. Jump hosts
+    /// connect directly themselves, so there are no chains or loops.
+    func jumpHost(for host: HostProfile) -> HostProfile? {
+        guard let id = host.jumpHostID, id != host.id else { return nil }
+        return hosts.value.first { $0.id == id }
+    }
+
+    private func makeShell(for host: HostProfile) throws -> SSHShellSession {
+        let jumpHost = jumpHost(for: host)
+        let jump = try jumpHost.map {
+            SSHJumpConfig(host: $0.hostname, port: $0.port, username: $0.username, privateKey: try privateKey(for: $0))
         }
-        let config = SSHConnectionConfig(host: host.hostname, port: host.port, username: host.username, privateKey: key)
+        let keepAlive = host.effectiveKeepAliveSeconds
+        let config = SSHConnectionConfig(host: host.hostname, port: host.port, username: host.username,
+                                         privateKey: try privateKey(for: host), jump: jump,
+                                         keepAliveInterval: keepAlive > 0 ? .seconds(Int64(keepAlive)) : nil,
+                                         forwards: host.portForwards)
+        var jumpPassword: SSHShellSession.PasswordProvider?
+        if let jumpHost {
+            jumpPassword = { [weak self] attempt in
+                guard let self else { return nil }
+                return await self.password(for: jumpHost, attempt: attempt)
+            }
+        }
         return SSHShellSession(
             config: config,
             hostKeyVerifier: { [weak self] challenge in
@@ -291,7 +314,8 @@ final class AppModel: ObservableObject {
             passwordProvider: { [weak self] attempt in
                 guard let self else { return nil }
                 return await self.password(for: host, attempt: attempt)
-            })
+            },
+            jumpPasswordProvider: jumpPassword)
     }
 
     // MARK: Prompts (called from the SSH event loop via async hops)

@@ -17,6 +17,10 @@ A fast, no-frills SSH terminal for iPhone, iPad and the foldable iPhone Duo, wit
 - **Hosts, trusted host keys and saved passwords sync through iCloud Keychain** too, so everything Tern syncs is end-to-end encrypted. Each host is its own keychain item, so edits on two devices don't overwrite each other.
 - **Trust-on-first-use host key checking**, with a loud warning if a server's key changes.
 - **Verbose connection log**: switch it on for a host and each step of connecting appears in the terminal, like `ssh -v`. You see the server's version, the algorithms it offers and the ones agreed, its host key, and each login attempt. When a connection fails, Tern says why in plain words (refused, timed out, DNS, or "this server only offers RSA host keys"), and **Copy Log** puts the whole log on the clipboard. Passwords and keys are never logged, and the log isn't saved or sent anywhere.
+- **Jump hosts**: pick another saved host to connect through (like `ssh -J`). Tern logs in to it with its own key or password and checks its host key, then runs the real connection inside a tunnel from it.
+- **Local port forwarding** (like `ssh -L`): up to 10 forwards per host, listening on `localhost` only, on ports 1024–65535, with common services (web, PostgreSQL, MySQL, Redis, VNC…) one tap away. Forwards work while Tern is open; on iPad, keep Tern beside the app that uses them.
+- **Files over SFTP**: browse the server, open or share any file through Quick Look, upload from the Files app, and make, rename or delete files and folders. It runs over the session's existing connection, with pipelined transfers.
+- **Keep-alives**: off, or every 15 s to 2 minutes (30 s by default), so firewalls don't drop quiet sessions, and a server that stops answering three checks closes the session with a clear message.
 - **Lean**: one SwiftNIO event-loop thread for every session (Network.framework on iOS), output coalesced to at most one main-thread hop per run-loop turn, and no analytics, accounts or ads.
 
 ## Repository layout
@@ -64,12 +68,13 @@ These come mainly from SwiftNIO SSH, which keeps the app small and pure-Swift:
 - **Key types**: Ed25519 and ECDSA only, for both your keys and server host keys. There is no RSA. Servers that only offer RSA host keys (old or embedded devices) won't connect.
 - **Ciphers**: AES-GCM only. This is fine for any OpenSSH from the last decade.
 - **Authentication**: public key and password. There is no keyboard-interactive yet, which some 2FA setups need.
-- **Backgrounding**: iOS suspends apps soon after they leave the screen. Tern asks for the short grace period, but long-lived sessions are best run inside `tmux`. Set a host's startup command to `tmux new -A -s main` and reconnecting puts you straight back.
+- **Backgrounding**: iOS suspends apps soon after they leave the screen. Tern asks for the short grace period, but long-lived sessions are best run inside `tmux`. Set a host's startup command to `tmux new -A -s main` and reconnecting puts you straight back. Port forwards stop while Tern is suspended, for the same reason.
+- **SCP**: not offered separately, as SFTP does the same job (OpenSSH's own `scp` uses SFTP by default since 9.0).
 
 ## Roadmap
 
-- Keyboard-interactive auth
-- Port forwarding (local/remote), SSH agent forwarding
+- Keyboard-interactive auth, RSA keys and SSH agent forwarding (these need changes to SwiftNIO SSH)
+- Remote port forwarding (`ssh -R`)
 - Snippets / command palette, custom key bar
 - Mosh-style resilient sessions
 - Android app (Kotlin + Compose) with the same fold-aware split for Android foldables

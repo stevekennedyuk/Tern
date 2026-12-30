@@ -18,6 +18,8 @@ public final class TerminalSession: ObservableObject, Identifiable {
     @Published public private(set) var state: SSHSessionState = .idle
     /// Output arrived while this session wasn't the one on screen.
     @Published public var hasUnseenOutput = false
+    /// The host's port forwards and how each is doing, while connected.
+    @Published public private(set) var forwards: [PortForwardStatus] = []
 
     /// Set by the session manager; unseen-output tracking only applies to background sessions.
     public var isForeground = false { didSet { if isForeground { hasUnseenOutput = false } } }
@@ -63,6 +65,9 @@ public final class TerminalSession: ObservableObject, Identifiable {
             shell.onStateChange = { [weak self] newState in
                 MainActor.assumeIsolated { self?.update(newState) }
             }
+            shell.onForwardsChange = { [weak self] states in
+                MainActor.assumeIsolated { self?.updateForwards(states) }
+            }
             if host.isVerbose {
                 shell.onLog = { [weak self] line in
                     MainActor.assumeIsolated { self?.terminalView.feed(text: "\u{1b}[2mdebug: \(line)\u{1b}[0m\r\n") }
@@ -79,13 +84,21 @@ public final class TerminalSession: ObservableObject, Identifiable {
         shell?.close()
     }
 
+    /// Opens an SFTP session on this session's connection.
+    public func openSFTP() async throws -> SFTPClient {
+        guard let shell, state == .connected else { throw SSHSessionError.notConnected }
+        return try await shell.openSFTP()
+    }
+
     public func reconnect() {
         shell?.onOutput = nil
         shell?.onStateChange = nil
         shell?.onLog = nil
+        shell?.onForwardsChange = nil
         shell?.close()
         shell = nil
         state = .idle
+        forwards = []
         terminalView.feed(text: "\r\n\u{1b}[2m── reconnecting to \(host.address) ──\u{1b}[0m\r\n")
         connect()
     }
@@ -111,6 +124,23 @@ public final class TerminalSession: ObservableObject, Identifiable {
 
     // MARK: Internals
 
+    /// Notes in the terminal when each forward starts listening or fails, once.
+    private func updateForwards(_ states: [PortForwardStatus]) {
+        for status in states {
+            let before = forwards.first { $0.id == status.id }?.state
+            guard status.state != before else { continue }
+            switch status.state {
+            case .listening:
+                terminalView.feed(text: "\u{1b}[2m── forwarding \(status.forward.summary) ──\u{1b}[0m\r\n")
+            case .failed(let why):
+                terminalView.feed(text: "\u{1b}[2m── couldn't forward \(status.forward.summary): \(why) ──\u{1b}[0m\r\n")
+            case .starting:
+                break
+            }
+        }
+        forwards = states
+    }
+
     private func receive(_ bytes: [UInt8]) {
         terminalView.feed(byteArray: bytes[...])
         if !isForeground { hasUnseenOutput = true }
@@ -125,6 +155,7 @@ public final class TerminalSession: ObservableObject, Identifiable {
                 shell?.send(cmd + "\n")
             }
         case .closed(let reason):
+            forwards = []
             let text = reason.map { "connection closed: \($0)" } ?? "connection closed"
             terminalView.feed(text: "\r\n\u{1b}[2m── \(text) ──\u{1b}[0m\r\n")
         default:
