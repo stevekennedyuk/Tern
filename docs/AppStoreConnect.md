@@ -9,7 +9,7 @@
 | Team ID | BWY5VL5Y24 |
 | Bundle ID | `uk.nettek.Tern` |
 | Apple ID (App Store Connect) | 6849854987 |
-| Version / build | App Store version **1.2** is prepared but not submitted for review; its attached build 5 has expired, so attach a current build before submitting. TestFlight has 1.2 (6), (7) and **(8)**, which adds the SFTP file browser, local port forwarding, jump hosts and keep-alives. The project holds 1.2 (9), the next unused build. Bump it straight after each confirmed upload. |
+| Version / build | App Store version **1.2** is prepared but not submitted for review; its attached build 5 has expired, so attach a current build before submitting. TestFlight has 1.2 (6), (7), (8), which adds the SFTP file browser, local port forwarding, jump hosts and keep-alives, and **(9)**, which opens a host's files without a terminal. The project holds 1.2 (10), the next unused build. `tools/appstore/testflight.py <build> <notes.txt>` hands an uploaded build to testers. Bump it straight after each confirmed upload. |
 | Copyright | © 2026 NetTek Ltd |
 | Primary category | Developer Tools |
 | Secondary category | Utilities |
