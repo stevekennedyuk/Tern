@@ -23,12 +23,13 @@ struct RootView: View {
         #endif
         .sheet(isPresented: $showSettings) { SettingsView() }
         .sheet(isPresented: $model.showHostPicker) { HostPickerView() }
-        .sheet(item: $model.browsingFiles) { session in FileBrowserView(session: session) }
-        .sheet(item: Binding(get: { model.passwordPrompts.first }, set: { _ in })) { prompt in
+        .sheet(item: $model.browsingFiles) { target in FileBrowserView(target: target) }
+        // While the file browser is up, it shows these prompts itself (a sheet can't present over a sheet).
+        .sheet(item: Binding(get: { model.browsingFiles == nil ? model.passwordPrompts.first : nil }, set: { _ in })) { prompt in
             PasswordPromptView(prompt: prompt)
         }
-        .alert(item: Binding(get: { model.hostKeyPrompts.first }, set: { _ in })) { prompt in
-            hostKeyAlert(prompt)
+        .alert(item: Binding(get: { model.browsingFiles == nil ? model.hostKeyPrompts.first : nil }, set: { _ in })) { prompt in
+            Self.hostKeyAlert(prompt)
         }
         .alert("Error", isPresented: Binding(get: { model.errorMessage != nil }, set: { if !$0 { model.errorMessage = nil } })) {
             Button("OK", role: .cancel) {}
@@ -37,7 +38,7 @@ struct RootView: View {
         }
     }
 
-    private func hostKeyAlert(_ prompt: HostKeyPrompt) -> Alert {
+    static func hostKeyAlert(_ prompt: HostKeyPrompt) -> Alert {
         let c = prompt.challenge
         let keyType = c.keyLine.split(separator: " ").first.map(String.init) ?? "key"
         switch prompt.verdict {
@@ -57,7 +58,7 @@ struct RootView: View {
     }
 }
 
-private struct PasswordPromptView: View {
+struct PasswordPromptView: View {
     let prompt: PasswordPrompt
     @State private var password = ""
     @State private var save = false

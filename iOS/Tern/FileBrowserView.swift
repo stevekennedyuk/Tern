@@ -4,10 +4,12 @@ import TernKit
 import TernTerminal
 import UniformTypeIdentifiers
 
-/// Browses the server's files over SFTP on the session's own connection: open or share a
-/// file, upload from Files, make folders, rename and delete.
+/// Browses a server's files over SFTP: open, share or save a file, upload from Files (or drop
+/// files in), make folders, rename and delete. Works on an open terminal session's connection,
+/// or on a saved host by itself, with a connection just for files (no shell or terminal).
 struct FileBrowserView: View {
-    @ObservedObject var session: TerminalSession
+    let target: FileBrowserTarget
+    @EnvironmentObject private var model: AppModel
     @Environment(\.dismiss) private var dismiss
     @StateObject private var browser = FileBrowser()
     @State private var path: [String] = []
@@ -23,10 +25,11 @@ struct FileBrowserView: View {
                     } description: {
                         Text(error)
                     } actions: {
-                        Button("Try Again") { Task { await browser.start(session) } }
+                        Button("Try Again") { Task { await browser.start(target, model: model) } }
+                            .buttonStyle(.borderedProminent)
                     }
                 } else {
-                    ProgressView("Opening SFTP…")
+                    ProgressView("Connecting to \(target.host.displayName)…")
                 }
             }
             .navigationDestination(for: String.self) { DirectoryView(browser: browser, directory: $0) }
@@ -38,10 +41,18 @@ struct FileBrowserView: View {
             if let transfer = browser.transfer { TransferBar(transfer: transfer) { browser.cancelTransfer() } }
         }
         .quickLookPreview($browser.preview)
-        .task { await browser.start(session) }
+        // Prompts for a files-only connection, shown here because a sheet is already up.
+        .sheet(item: Binding(get: { model.passwordPrompts.first }, set: { _ in })) { prompt in
+            PasswordPromptView(prompt: prompt)
+        }
+        .alert(item: Binding(get: { model.hostKeyPrompts.first }, set: { _ in })) { prompt in
+            RootView.hostKeyAlert(prompt)
+        }
+        .task { await browser.start(target, model: model) }
         .onDisappear { browser.stop() }
-        .onChange(of: session.state) { _, state in
-            if case .closed = state { dismiss() }
+        .onChange(of: browser.closed) { _, closed in
+            // A terminal session's browser goes when the session does.
+            if closed, target.isSession { dismiss() }
         }
     }
 }
@@ -57,6 +68,8 @@ private struct DirectoryView: View {
     @State private var naming: Naming?
     @State private var newName = ""
     @State private var deleting: SFTPEntry?
+    @State private var saving: URL?
+    @State private var dropTargeted = false
 
     private enum Naming: Identifiable {
         case newFolder
@@ -82,6 +95,7 @@ private struct DirectoryView: View {
                     .contextMenu {
                         if entry.kind != .directory {
                             Button { open(entry) } label: { Label("Open", systemImage: "eye") }
+                            Button { save(entry) } label: { Label("Save to Files…", systemImage: "square.and.arrow.down") }
                         }
                         Button { newName = entry.name; naming = .rename(entry) } label: { Label("Rename", systemImage: "pencil") }
                         Button(role: .destructive) { deleting = entry } label: { Label("Delete", systemImage: "trash") }
@@ -93,23 +107,59 @@ private struct DirectoryView: View {
                 ProgressView()
             } else if entries?.isEmpty == false && visible.isEmpty || entries?.isEmpty == true {
                 ContentUnavailableView("Empty Folder", systemImage: "folder",
-                                       description: Text(entries?.isEmpty == true ? "Upload files with the + button." : "Only hidden files are here."))
+                                       description: Text(entries?.isEmpty == true ? "Tap Upload to add files from this device." : "Only hidden files are here."))
             }
         }
-        .navigationTitle(directory == "/" ? "/" : (directory as NSString).lastPathComponent)
+        .overlay {
+            if dropTargeted {
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .strokeBorder(Color.accentColor, style: StrokeStyle(lineWidth: 3, dash: [10, 6]))
+                    .padding(8)
+                    .allowsHitTesting(false)
+            }
+        }
+        .navigationTitle(FileBrowser.title(for: directory))
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
+            ToolbarItem(placement: .principal) {
+                VStack(spacing: 0) {
+                    Text(FileBrowser.title(for: directory)).font(.headline).lineLimit(1).truncationMode(.middle)
+                    Text(browser.hostName).font(.caption).foregroundStyle(.secondary).lineLimit(1)
+                }
+            }
             ToolbarItem(placement: .primaryAction) {
                 Menu {
-                    Button { importing = true } label: { Label("Upload Files…", systemImage: "square.and.arrow.up") }
-                    Button { newName = ""; naming = .newFolder } label: { Label("New Folder…", systemImage: "folder.badge.plus") }
-                    Divider()
                     Toggle(isOn: $browser.showHidden) { Label("Show Hidden Files", systemImage: "eye") }
+                    Button { Task { await load() } } label: { Label("Refresh", systemImage: "arrow.clockwise") }
                 } label: {
-                    Label("Add", systemImage: "plus")
+                    Label("More", systemImage: "ellipsis.circle")
                 }
-                .disabled(browser.transfer != nil)
             }
+            ToolbarItemGroup(placement: .bottomBar) {
+                // Words as well as icons: the toolbar shows a Label as an icon alone.
+                Button { importing = true } label: {
+                    HStack(spacing: 6) { Image(systemName: "arrow.up.doc"); Text("Upload") }
+                }
+                .accessibilityLabel("Upload Files")
+                .disabled(browser.transfer != nil)
+                Spacer()
+                Button { newName = ""; naming = .newFolder } label: {
+                    HStack(spacing: 6) { Image(systemName: "folder.badge.plus"); Text("New Folder") }
+                }
+            }
+        }
+        .dropDestination(for: URL.self) { urls, _ in
+            let files = urls.filter(\.isFileURL)
+            guard !files.isEmpty, browser.transfer == nil else { return false }
+            Task {
+                error = await browser.upload(files, to: directory)
+                await load()
+            }
+            return true
+        } isTargeted: { dropTargeted = $0 }
+        .fileMover(isPresented: Binding(get: { saving != nil }, set: { if !$0 { saving = nil } }), file: saving) { result in
+            if case .failure(let failure) = result { error = failure.localizedDescription }
+            saving = nil
         }
         .refreshable { await load() }
         .task {
@@ -167,6 +217,15 @@ private struct DirectoryView: View {
 
     private func open(_ entry: SFTPEntry) {
         Task { error = await browser.open(entry) }
+    }
+
+    private func save(_ entry: SFTPEntry) {
+        Task {
+            switch await browser.download(entry) {
+            case .success(let url): saving = url
+            case .failure(let failure): error = failure.localizedDescription
+            }
+        }
     }
 
     private func load() async {
@@ -279,27 +338,95 @@ final class FileBrowser: ObservableObject {
     @Published private(set) var transfer: Transfer?
     @Published var preview: URL?
     @Published var showHidden = false
+    /// The connection went away (the session closed, or the files-only connection dropped).
+    @Published private(set) var closed = false
+    @Published private(set) var hostName = ""
 
     private var client: SFTPClient?
+    /// For a saved host on its own: the files-only connection this browser opened.
+    private var connection: SSHShellSession?
     private var transferTask: Task<Void, Error>?
     private let downloads = FileManager.default.temporaryDirectory.appendingPathComponent("Tern Downloads", isDirectory: true)
 
-    func start(_ session: TerminalSession) async {
+    static func title(for directory: String) -> String {
+        directory == "/" ? "/" : (directory as NSString).lastPathComponent
+    }
+
+    func start(_ target: FileBrowserTarget, model: AppModel) async {
         guard client == nil else { return }
         error = nil
+        closed = false
+        hostName = target.host.displayName
         do {
-            let client = try await session.openSFTP()
+            let client: SFTPClient
+            switch target.kind {
+            case .session(let session):
+                client = try await session.openSFTP()
+            case .host(let host):
+                let connection = try model.makeFilesConnection(for: host)
+                self.connection = connection
+                client = try await Self.connect(connection)
+                connection.onStateChange = { [weak self] state in
+                    guard case .closed(let reason) = state else { return }
+                    MainActor.assumeIsolated { self?.connectionLost(reason) }
+                }
+            }
             self.client = client
+            client.closeFuture.whenComplete { [weak self] _ in Task { @MainActor in self?.connectionLost(nil) } }
             home = try await client.realPath(".")
         } catch {
             self.error = error.localizedDescription
+            connection?.close()
+            connection = nil
+            client = nil
         }
+    }
+
+    /// Starts a files-only connection and waits until SFTP is ready or the connection fails.
+    private static func connect(_ connection: SSHShellSession) async throws -> SFTPClient {
+        let state: SSHSessionState = await withCheckedContinuation { continuation in
+            var resumed = false
+            connection.onStateChange = { state in
+                guard !resumed else { return }
+                switch state {
+                case .connected, .closed:
+                    resumed = true
+                    continuation.resume(returning: state)
+                default:
+                    break
+                }
+            }
+            connection.start()
+        }
+        if case .closed(let reason) = state { throw ConnectionFailed(reason: reason) }
+        guard let client = connection.fileClient else { throw SSHSessionError.notConnected }
+        return client
+    }
+
+    private struct ConnectionFailed: LocalizedError {
+        let reason: String?
+        var errorDescription: String? { reason ?? "Couldn't connect." }
+    }
+
+    /// Called by the SFTP channel closing and by the connection closing, in either order; a
+    /// reason from the connection replaces the generic message.
+    private func connectionLost(_ reason: String?) {
+        guard client != nil else {
+            if closed, let reason { error = reason }
+            return
+        }
+        client = nil
+        closed = true
+        error = reason ?? "The connection closed."
+        home = nil
     }
 
     func stop() {
         transferTask?.cancel()
         client?.close()
         client = nil
+        connection?.close()
+        connection = nil
         try? FileManager.default.removeItem(at: downloads)
     }
 
@@ -340,10 +467,21 @@ final class FileBrowser: ObservableObject {
     /// Downloads a file (following a link) and shows it in Quick Look, which can also share
     /// or save it to Files. A link to a folder isn't followed here.
     func open(_ entry: SFTPEntry) async -> String? {
-        guard let client, transfer == nil else { return nil }
+        switch await download(entry) {
+        case .success(let url):
+            preview = url
+            return nil
+        case .failure(let failure):
+            return failure is CancellationError ? nil : failure.localizedDescription
+        }
+    }
+
+    /// Downloads a file into the browser's temporary folder (emptied when it closes).
+    func download(_ entry: SFTPEntry) async -> Result<URL, Error> {
+        guard let client, transfer == nil else { return .failure(CancellationError()) }
         do {
             if entry.kind == .symlink, try await client.stat(entry.path).kind == .directory {
-                return "“\(entry.name)” is a link to a folder. Open the folder it points to instead."
+                return .failure(LinkToFolder(name: entry.name))
             }
             let folder = downloads.appendingPathComponent(UUID().uuidString, isDirectory: true)
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -351,13 +489,15 @@ final class FileBrowser: ObservableObject {
             try await perform(Transfer(name: entry.name, isUpload: false, total: entry.size.map(Int64.init))) { progress in
                 try await client.download(entry.path, to: local, progress: progress)
             }
-            preview = local
-            return nil
-        } catch is CancellationError {
-            return nil
+            return .success(local)
         } catch {
-            return error.localizedDescription
+            return .failure(error)
         }
+    }
+
+    private struct LinkToFolder: LocalizedError {
+        let name: String
+        var errorDescription: String? { "“\(name)” is a link to a folder. Open the folder it points to instead." }
     }
 
     /// Uploads files picked in Files into `directory`, replacing any with the same name.

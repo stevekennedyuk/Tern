@@ -32,7 +32,7 @@ struct SessionCommands: Commands {
             Button("Duplicate Session") { if let s = model.activeSession { model.duplicate(s) } }
                 .keyboardShortcut("d", modifiers: [.command, .shift])
                 .disabled(model.activeSession == nil)
-            Button("Browse Files…") { model.browsingFiles = model.activeSession }
+            Button("Browse Files…") { if let s = model.activeSession { model.browseFiles(in: s) } }
                 .keyboardShortcut("o", modifiers: [.command, .shift])
                 .disabled(model.activeSession == nil)
             Divider()

@@ -26,14 +26,17 @@ struct SidebarView: View {
                     }
                 }
                 ForEach(model.sortedHosts) { host in
-                    Button { model.open(host) } label: { HostRow(host: host) }
-                        .buttonStyle(.plain)
+                    HostListRow(host: host)
                         .swipeActions {
                             Button("Delete", role: .destructive) { model.delete(host) }
                             Button("Edit") { model.editingHost = host }.tint(.blue)
                         }
+                        .swipeActions(edge: .leading) {
+                            Button("Files") { model.browseFiles(on: host) }.tint(.indigo)
+                        }
                         .contextMenu {
-                            Button { model.open(host) } label: { Label("Connect", systemImage: "play") }
+                            Button { model.open(host) } label: { Label("Open Terminal", systemImage: "terminal") }
+                            Button { model.browseFiles(on: host) } label: { Label("Browse Files", systemImage: "folder") }
                             Button { model.editingHost = host } label: { Label("Edit", systemImage: "pencil") }
                             Button(role: .destructive) { model.delete(host) } label: { Label("Delete", systemImage: "trash") }
                         }
@@ -51,6 +54,28 @@ struct SidebarView: View {
                 Spacer()
                 Button { showSettings = true } label: { Label("Settings", systemImage: "gearshape") }
             }
+        }
+    }
+}
+
+/// A saved host in a list: tap the row for a terminal, or the folder button for its files.
+struct HostListRow: View {
+    @EnvironmentObject private var model: AppModel
+    let host: HostProfile
+
+    var body: some View {
+        HStack(spacing: 12) {
+            Button { model.open(host) } label: { HostRow(host: host) }
+                .buttonStyle(.plain)
+            Button { model.browseFiles(on: host) } label: {
+                Image(systemName: "folder")
+                    .font(.body)
+                    .frame(width: 36, height: 36)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.borderless)
+            .accessibilityLabel("Browse files on \(host.displayName)")
+            .help("Browse files")
         }
     }
 }
@@ -120,7 +145,7 @@ struct SessionMenu: View {
     var body: some View {
         Button { session.reconnect() } label: { Label("Reconnect", systemImage: "arrow.clockwise") }
         Button { model.duplicate(session) } label: { Label("Duplicate", systemImage: "plus.square.on.square") }
-        Button { model.browsingFiles = session } label: { Label("Browse Files", systemImage: "folder") }
+        Button { model.browseFiles(in: session) } label: { Label("Browse Files", systemImage: "folder") }
             .disabled(session.state != .connected)
         if !session.forwards.isEmpty {
             Section("Port Forwarding") {

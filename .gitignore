@@ -26,3 +26,6 @@ __pycache__/
 
 # ANSSI declaration (signed attestation, company records) - kept local only
 docs/anssi/
+
+# Scratch screenshots
+.shots-tmp/

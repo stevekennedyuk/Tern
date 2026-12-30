@@ -7,6 +7,7 @@
 #
 # Usage: tools/screenshots/take-screenshots.sh [output-dir]
 #   TERN_NEW_ONLY=1 takes only the newest shots (file browser, connection settings).
+#   TERN_SCREENS="files-host files" takes just those demo screens on the phone, as check-<screen>.png.
 set -euo pipefail
 
 REPO=${0:A:h:h:h}
@@ -14,7 +15,7 @@ OUT=${1:-$REPO/screenshots}
 WORK=/tmp/terndemo
 PORT=2222
 BUNDLE=uk.nettek.Tern
-PHONE=${TERN_PHONE:-"iPhone 17 Pro Max"}
+PHONE=${TERN_PHONE:-"iPhone 18 Pro Max"}
 PREFIX=${TERN_PREFIX:-iphone}   # e.g. TERN_PHONE="iPhone Duo" TERN_PREFIX=duo TERN_SKIP_PAD=1
 PAD=${TERN_PAD:-"iPad Pro 13-inch (M5)"}
 
@@ -123,7 +124,12 @@ shoot() { # device screen file [settle-seconds]
 
 prepare() { # device-name → udid on stdout
   local udid=$1   # a device name or a UDID
-  [[ $udid =~ '^[0-9A-F-]{36}$' ]] || udid=$(xcrun simctl list devices available | grep -F "$1 (" | head -1 | grep -oE '[0-9A-F-]{36}')
+  [[ $udid =~ '^[0-9A-F-]{36}$' ]] || udid=$(xcrun simctl list devices available | grep -F "$1 (" | head -1 | grep -oE '[0-9A-F-]{36}' || true)
+  if [[ -z $udid ]]; then
+    echo "No simulator called \"$1\". Set TERN_PHONE / TERN_PAD to one of:" >&2
+    xcrun simctl list devices available | grep -E 'iPhone|iPad' >&2
+    return 1
+  fi
   xcrun simctl boot "$udid" 2>/dev/null || true
   xcrun simctl bootstatus "$udid" -b >/dev/null
   xcrun simctl status_bar "$udid" override --time 9:41 --batteryState charged --batteryLevel 100 \
@@ -166,6 +172,10 @@ fi
 echo "iPhone ($PHONE):"
 P=$(prepare "$PHONE")
 shoot $P terminal  _warmup.png 6; rm -f "$OUT/_warmup.png"   # first keyboard shows an iOS tip
+if [[ -n ${TERN_SCREENS:-} ]]; then   # TERN_SCREENS="files-host files": quick checks on the phone only
+  for screen in ${=TERN_SCREENS}; do shoot $P $screen check-$screen.png 9; done
+  echo "Saved to $OUT"; exit 0
+fi
 if [[ -z ${TERN_NEW_ONLY:-} ]]; then   # TERN_NEW_ONLY=1: just the 1.2 (8) shots below
 shoot $P terminal  $PREFIX-1-terminal.png 9
 shoot $P sidebar   $PREFIX-2-sessions.png 7

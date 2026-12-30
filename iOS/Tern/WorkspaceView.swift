@@ -41,9 +41,9 @@ struct WorkspaceView: View {
                 Button("Reconnect", systemImage: "arrow.clockwise") { model.activeSession?.reconnect() }
                     .disabled(model.activeSession == nil)
             }
-            ToolbarItem(placement: .secondaryAction) {
-                Button("Files", systemImage: "folder") { model.browsingFiles = model.activeSession }
-                    .disabled(model.activeSession?.state != .connected)
+            // A primary item, so it shows in the iPhone toolbar rather than the ⋯ menu.
+            ToolbarItem(placement: .primaryAction) {
+                if let session = model.activeSession { SessionFilesButton(session: session) }
             }
         }
     }
@@ -235,9 +235,10 @@ private struct HostLauncher: View {
             List {
                 Section {
                     ForEach(recent) { host in
-                        Button { model.open(host) } label: { HostRow(host: host) }
-                            .buttonStyle(.plain)
+                        HostListRow(host: host)
                             .contextMenu {
+                                Button { model.open(host) } label: { Label("Open Terminal", systemImage: "terminal") }
+                                Button { model.browseFiles(on: host) } label: { Label("Browse Files", systemImage: "folder") }
                                 Button { model.editingHost = host } label: { Label("Edit", systemImage: "pencil") }
                             }
                     }
@@ -384,5 +385,16 @@ private struct SessionStatusBanner: View {
 extension Color {
     init(rgb: UInt32) {
         self.init(red: Double(rgb >> 16 & 0xff) / 255, green: Double(rgb >> 8 & 0xff) / 255, blue: Double(rgb & 0xff) / 255)
+    }
+}
+
+/// Opens the file browser for a session; only enabled while it's connected.
+private struct SessionFilesButton: View {
+    @EnvironmentObject private var model: AppModel
+    @ObservedObject var session: TerminalSession
+
+    var body: some View {
+        Button("Files", systemImage: "folder") { model.browseFiles(in: session) }
+            .disabled(session.state != .connected)
     }
 }

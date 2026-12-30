@@ -66,12 +66,15 @@ public struct SSHConnectionConfig: Sendable {
     public var keepAliveInterval: TimeAmount?
     /// Local port forwards to open once connected.
     public var forwards: [PortForward]
+    /// What the connection is for: an interactive shell, or only SFTP (no shell or terminal).
+    public var purpose: SSHConnectionPurpose
 
     public init(host: String, port: Int = 22, username: String, privateKey: NIOSSHPrivateKey? = nil,
                 term: String = "xterm-256color",
                 environment: [String: String] = ["LANG": "en_GB.UTF-8", "COLORTERM": "truecolor", "TERM_PROGRAM": "Tern"],
                 connectTimeout: TimeAmount = .seconds(15), jump: SSHJumpConfig? = nil,
-                keepAliveInterval: TimeAmount? = nil, forwards: [PortForward] = []) {
+                keepAliveInterval: TimeAmount? = nil, forwards: [PortForward] = [],
+                purpose: SSHConnectionPurpose = .shell) {
         self.host = host
         self.port = port
         self.username = username
@@ -82,7 +85,15 @@ public struct SSHConnectionConfig: Sendable {
         self.jump = jump
         self.keepAliveInterval = keepAliveInterval
         self.forwards = forwards
+        self.purpose = purpose
     }
+}
+
+public enum SSHConnectionPurpose: Sendable, Equatable {
+    /// A login shell in a terminal, plus any port forwards.
+    case shell
+    /// Only an SFTP channel, for browsing files: no shell, no terminal and no forwards.
+    case files
 }
 
 /// A private key ready to authenticate with (so the app needn't import NIOSSH).
@@ -164,6 +175,7 @@ public final class SSHShellSession: @unchecked Sendable {
     /// or the tunnel through the jump host.
     private var sshChannel: Channel?
     private var shellChannel: Channel?
+    private var filesClient: SFTPClient?
     private var listeners: [Channel] = []
     private var forwardStates: [PortForwardStatus] = []
     private var keepAliveTask: RepeatedTask?
@@ -242,37 +254,57 @@ public final class SSHShellSession: @unchecked Sendable {
             guard self.config.jump != nil else { return channel.eventLoop.makeSucceededFuture(channel) }
             return self.openTunnel(through: channel, auth: target, hostKey: targetHostKey)
         }
-        .flatMap { sshChannel -> EventLoopFuture<Channel> in
+        .flatMap { sshChannel -> EventLoopFuture<Void> in
             self.lock.withLock { self.sshChannel = sshChannel }
-            let promise = sshChannel.eventLoop.makePromise(of: Channel.self)
-            do {
-                let ssh = try sshChannel.pipeline.syncOperations.handler(type: NIOSSHHandler.self)
-                ssh.createChannel(promise, channelType: .session) { child, type in
-                    child.eventLoop.makeCompletedFuture {
-                        guard type == .session else { throw SSHSessionError.unexpectedChannelType }
-                        try child.syncOptions?.setOption(ChannelOptions.allowRemoteHalfClosure, value: true)
-                        try child.pipeline.syncOperations.addHandler(ShellChannelHandler(session: self))
-                    }
+            switch self.config.purpose {
+            case .shell:
+                return self.openShell(on: sshChannel).map { shell in
+                    self.lock.withLock { self.shellChannel = shell }
                 }
-            } catch {
-                promise.fail(error)
+            case .files:
+                self.record("Opening SFTP channel (no shell)")
+                return SFTPClient.openFuture(over: sshChannel).map { client in
+                    self.lock.withLock { self.filesClient = client }
+                    self.record("SFTP ready")
+                    // Closing the file browser closes the connection.
+                    client.closeFuture.whenComplete { _ in self.close() }
+                }
             }
-            return promise.futureResult
         }
         .whenComplete { result in
             switch result {
-            case .success(let shell):
-                self.lock.withLock { self.shellChannel = shell; self.everConnected = true }
+            case .success:
+                self.lock.withLock { self.everConnected = true }
                 self.setState(.connected)
                 if let sshChannel = self.lock.withLock({ self.sshChannel }) {
                     self.startKeepAlives(on: sshChannel)
-                    self.startForwards(on: sshChannel)
+                    if self.config.purpose == .shell { self.startForwards(on: sshChannel) }
                 }
             case .failure(let error):
                 self.fail(error)
             }
         }
     }
+
+    private func openShell(on sshChannel: Channel) -> EventLoopFuture<Channel> {
+        let promise = sshChannel.eventLoop.makePromise(of: Channel.self)
+        do {
+            let ssh = try sshChannel.pipeline.syncOperations.handler(type: NIOSSHHandler.self)
+            ssh.createChannel(promise, channelType: .session) { child, type in
+                child.eventLoop.makeCompletedFuture {
+                    guard type == .session else { throw SSHSessionError.unexpectedChannelType }
+                    try child.syncOptions?.setOption(ChannelOptions.allowRemoteHalfClosure, value: true)
+                    try child.pipeline.syncOperations.addHandler(ShellChannelHandler(session: self))
+                }
+            }
+        } catch {
+            promise.fail(error)
+        }
+        return promise.futureResult
+    }
+
+    /// The SFTP session of a `.files` connection, once connected.
+    public var fileClient: SFTPClient? { lock.withLock { filesClient } }
 
     /// Asks the jump host for a direct-tcpip channel to the real server and starts the real
     /// SSH connection inside it. Resolves to that channel.
@@ -340,6 +372,7 @@ public final class SSHShellSession: @unchecked Sendable {
 
     /// Opens an SFTP session over this connection. The session must be connected.
     public func openSFTP() async throws -> SFTPClient {
+        if let filesClient = fileClient { return filesClient }
         guard let sshChannel = lock.withLock({ state == .connected ? self.sshChannel : nil }) else {
             throw SSHSessionError.notConnected
         }

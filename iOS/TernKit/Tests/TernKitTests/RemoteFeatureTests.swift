@@ -183,6 +183,33 @@ final class RemoteFeatureTests: XCTestCase {
         session.close()
     }
 
+    func testFilesOnlyConnectionOpensNoShell() async throws {
+        try live()
+        let server = try LocalSSHD(hostKeyType: "ed25519", extraConfig: "Subsystem sftp internal-sftp")
+        defer { server.stop() }
+        let key = try SSHKeyPair.generate(.ed25519)
+        try server.authorize(key.authorizedKeysLine())
+        let session = try connect(SSHConnectionConfig(host: "127.0.0.1", port: server.port, username: NSUserName(),
+                                                      privateKey: try key.nioPrivateKey(),
+                                                      forwards: [PortForward(localPort: 47_123, remotePort: 80)],
+                                                      purpose: .files))
+        let sftp = try XCTUnwrap(session.fileClient)
+        let reused = try await session.openSFTP()
+        XCTAssertTrue(reused === sftp, "openSFTP returns the connection's own SFTP session")
+        let home = try await sftp.realPath(".")
+        _ = try await sftp.list(home)
+        let log = session.log.joined(separator: "\n")
+        XCTAssertTrue(log.contains("Opening SFTP channel (no shell)"))
+        XCTAssertFalse(log.contains("Requesting terminal"), "no PTY or shell for a files-only connection")
+        XCTAssertTrue(session.forwardStatuses.isEmpty, "forwards only open with a shell session")
+
+        // Closing the SFTP session closes the connection.
+        let closed = expectation(description: "closed")
+        session.onStateChange = { if case .closed = $0 { closed.fulfill() } }
+        sftp.close()
+        await fulfillment(of: [closed], timeout: 10)
+    }
+
     func testJumpHost() throws {
         try live()
         let jump = try LocalSSHD(hostKeyType: "ecdsa")

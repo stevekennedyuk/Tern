@@ -115,7 +115,12 @@ enum DemoMode {
             } else {
                 model.open(hosts.first { $0.id == buildID } ?? hosts[0])
             }
-            DispatchQueue.main.asyncAfter(deadline: .now() + 4) { model.browsingFiles = model.activeSession }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
+                if let session = model.activeSession { model.browseFiles(in: session) }
+            }
+        case "files-host":
+            // Files straight from the host list, with no terminal session.
+            model.browseFiles(on: hosts.first { $0.id == buildID } ?? hosts[0])
         case "host-advanced":
             var host = hosts[1]
             host.keepAliveSeconds = 60

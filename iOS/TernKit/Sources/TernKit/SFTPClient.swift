@@ -194,6 +194,13 @@ public final class SFTPClient: @unchecked Sendable {
     /// Opens a session channel on the connection, starts the "sftp" subsystem and does the
     /// version handshake.
     static func open(over sshChannel: Channel) async throws -> SFTPClient {
+        try await openFuture(over: sshChannel).get()
+    }
+
+    /// Resolves when this SFTP session's channel closes.
+    public var closeFuture: EventLoopFuture<Void> { channel.closeFuture }
+
+    static func openFuture(over sshChannel: Channel) -> EventLoopFuture<SFTPClient> {
         let ready = sshChannel.eventLoop.makePromise(of: Void.self)
         let opened = sshChannel.eventLoop.makePromise(of: Channel.self)
         let box = ClientBox()
@@ -212,10 +219,12 @@ public final class SFTPClient: @unchecked Sendable {
                 ready.fail(error)
             }
         }
-        _ = try await opened.futureResult.get()
-        try await ready.futureResult.get()
-        guard let client = box.client else { throw SFTPError.closed }
-        return client
+        return opened.futureResult
+            .flatMap { _ in ready.futureResult }
+            .flatMapThrowing {
+                guard let client = box.client else { throw SFTPError.closed }
+                return client
+            }
     }
 
     private final class ClientBox: @unchecked Sendable { var client: SFTPClient? }

@@ -61,8 +61,11 @@ final class AppModel: ObservableObject {
 
     @Published var showHostPicker = false
     @Published var editingHost: HostProfile?
-    /// The session whose server files are being browsed (SFTP).
-    @Published var browsingFiles: TerminalSession?
+    /// Whose server files are being browsed (SFTP): an open session, or a saved host on its own.
+    @Published var browsingFiles: FileBrowserTarget?
+
+    func browseFiles(on host: HostProfile) { browsingFiles = .host(host) }
+    func browseFiles(in session: TerminalSession) { browsingFiles = .session(session) }
 
     @Published var themeID: String {
         didSet { UserDefaults.standard.set(themeID, forKey: "themeID"); restyleSessions() }
@@ -288,7 +291,12 @@ final class AppModel: ObservableObject {
         return hosts.value.first { $0.id == id }
     }
 
-    private func makeShell(for host: HostProfile) throws -> SSHShellSession {
+    /// A connection for browsing a host's files only: no shell, terminal or port forwards.
+    func makeFilesConnection(for host: HostProfile) throws -> SSHShellSession {
+        try makeShell(for: host, purpose: .files)
+    }
+
+    private func makeShell(for host: HostProfile, purpose: SSHConnectionPurpose = .shell) throws -> SSHShellSession {
         let jumpHost = jumpHost(for: host)
         let jump = try jumpHost.map {
             SSHJumpConfig(host: $0.hostname, port: $0.port, username: $0.username, privateKey: try privateKey(for: $0))
@@ -297,7 +305,7 @@ final class AppModel: ObservableObject {
         let config = SSHConnectionConfig(host: host.hostname, port: host.port, username: host.username,
                                          privateKey: try privateKey(for: host), jump: jump,
                                          keepAliveInterval: keepAlive > 0 ? .seconds(Int64(keepAlive)) : nil,
-                                         forwards: host.portForwards)
+                                         forwards: host.portForwards, purpose: purpose)
         var jumpPassword: SSHShellSession.PasswordProvider?
         if let jumpHost {
             jumpPassword = { [weak self] attempt in
@@ -384,4 +392,27 @@ final class AppModel: ObservableObject {
         UIApplication.shared.endBackgroundTask(backgroundTask)
         backgroundTask = .invalid
     }
+}
+
+/// What the file browser shows: the server of an open terminal session, or a saved host
+/// connected just for files.
+struct FileBrowserTarget: Identifiable {
+    enum Kind {
+        case session(TerminalSession)
+        case host(HostProfile)
+    }
+
+    let id: String
+    let kind: Kind
+    let host: HostProfile
+
+    @MainActor static func session(_ session: TerminalSession) -> FileBrowserTarget {
+        FileBrowserTarget(id: "session-\(session.id)", kind: .session(session), host: session.host)
+    }
+
+    static func host(_ host: HostProfile) -> FileBrowserTarget {
+        FileBrowserTarget(id: "host-\(host.id)", kind: .host(host), host: host)
+    }
+
+    var isSession: Bool { if case .session = kind { return true }; return false }
 }
