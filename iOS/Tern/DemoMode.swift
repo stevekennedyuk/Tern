@@ -66,7 +66,7 @@ enum DemoMode {
         // Rebex's public SSH test server (demo / password, published by Rebex).
         let rebex = HostProfile(name: "Rebex test server", hostname: "test.rebex.net", username: "demo",
                                 authMethod: .password, verboseLog: true)
-        if screen.hasPrefix("verbose") || screen.hasPrefix("files") {
+        if screen.hasPrefix("verbose") || (screen.hasPrefix("files") && env["TERN_DEMO_REBEX_HOSTKEY"] != nil) {
             model.hosts.value.insert(rebex, at: 0)
             PasswordVault.set("password", for: rebex.id)
         }
@@ -105,13 +105,16 @@ enum DemoMode {
         case "verbose-editor":
             model.editingHost = rebex
         case "files", "files-open":
+            // The local demo server when the screenshot script runs one, else Rebex's.
             if let line = env["TERN_DEMO_REBEX_HOSTKEY"] {
                 model.knownHosts.value.trust(host: rebex.hostname, port: rebex.port, keyLine: line, replacingExisting: true)
+                var quiet = rebex
+                quiet.verboseLog = nil
+                model.hosts.value[0] = quiet
+                model.open(quiet)
+            } else {
+                model.open(hosts.first { $0.id == buildID } ?? hosts[0])
             }
-            var quiet = rebex
-            quiet.verboseLog = nil
-            model.hosts.value[0] = quiet
-            model.open(quiet)
             DispatchQueue.main.asyncAfter(deadline: .now() + 4) { model.browsingFiles = model.activeSession }
         case "host-advanced":
             var host = hosts[1]
@@ -119,7 +122,7 @@ enum DemoMode {
             host.jumpHostID = hosts[2].id
             host.forwards = [PortForward(localPort: 8080, remotePort: 80),
                              PortForward(localPort: 15432, remoteHost: "db.internal", remotePort: 5432),
-                             PortForward(localPort: 8080, remotePort: 3000)]
+                             PortForward(localPort: 6379, remotePort: 6379)]
             model.editingHost = host
         case "verbose-fail":
             model.open(HostProfile(name: "Old router", hostname: "localhost", port: 1, username: "admin",

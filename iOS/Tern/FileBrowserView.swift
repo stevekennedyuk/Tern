@@ -115,7 +115,8 @@ private struct DirectoryView: View {
         .task {
             await load()
             #if DEBUG
-            if DemoMode.screen == "files-open", let readme = entries?.first(where: { $0.name == "readme.txt" }) { open(readme) }
+            if DemoMode.screen == "files-open",
+               let readme = entries?.first(where: { $0.name.lowercased().hasPrefix("readme") && $0.kind == .file }) { open(readme) }
             #endif
         }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.item], allowsMultipleSelection: true) { result in

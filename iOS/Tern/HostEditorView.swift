@@ -118,7 +118,7 @@ struct HostEditorView: View {
                         get: { host.isVerbose },
                         set: { host.verboseLog = $0 ? true : nil }))
                 } header: {
-                    Text("Connection")
+                    Text("Connection").id("connection")
                 } footer: {
                     VStack(alignment: .leading, spacing: 6) {
                         Text("Keep-alive checks a quiet connection so firewalls don't drop it, and closes the session if the server stops answering three checks in a row.")
@@ -186,7 +186,7 @@ struct HostEditorView: View {
             .task {
                 if DemoMode.screen == "host-advanced" {
                     try? await Task.sleep(for: .seconds(1))
-                    withAnimation { scroller.scrollTo("forwarding", anchor: .top) }
+                    withAnimation { scroller.scrollTo("connection", anchor: .top) }
                 }
             }
             #endif

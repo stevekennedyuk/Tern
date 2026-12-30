@@ -6,6 +6,7 @@
 # Nothing is installed and nothing outside $WORK is touched; the sshd is stopped at the end.
 #
 # Usage: tools/screenshots/take-screenshots.sh [output-dir]
+#   TERN_NEW_ONLY=1 takes only the newest shots (file browser, connection settings).
 set -euo pipefail
 
 REPO=${0:A:h:h:h}
@@ -45,11 +46,14 @@ UsePAM no
 StrictModes no
 PidFile $WORK/sshd.pid
 ForceCommand $WORK/shell.sh
+Subsystem sftp /usr/libexec/sftp-server
 AcceptEnv LANG COLORTERM TERM_PROGRAM
 CFG
 
 cat > "$WORK/shell.sh" <<'SH'
 #!/bin/bash
+# SFTP (the file browser shots) starts in the repo, so no personal files appear.
+[[ $SSH_ORIGINAL_COMMAND == */sftp-server* ]] && exec /usr/libexec/sftp-server -d /tmp/terndemo/home/tern
 export HOME=/tmp/terndemo/home PATH=/tmp/terndemo/bin:/usr/bin:/bin:/usr/sbin:/sbin
 export LANG=en_GB.UTF-8 CLICOLOR=1 CLICOLOR_FORCE=1 BASH_SILENCE_DEPRECATION_WARNING=1
 exec /bin/bash --noprofile --rcfile /tmp/terndemo/bashrc -i
@@ -162,6 +166,7 @@ fi
 echo "iPhone ($PHONE):"
 P=$(prepare "$PHONE")
 shoot $P terminal  _warmup.png 6; rm -f "$OUT/_warmup.png"   # first keyboard shows an iOS tip
+if [[ -z ${TERN_NEW_ONLY:-} ]]; then   # TERN_NEW_ONLY=1: just the 1.2 (8) shots below
 shoot $P terminal  $PREFIX-1-terminal.png 9
 shoot $P sidebar   $PREFIX-2-sessions.png 7
 KEEPKB=1 shoot $P split $PREFIX-3-split.png 9
@@ -170,15 +175,22 @@ shoot $P settings  $PREFIX-5-settings.png 4
 shoot $P editor    $PREFIX-6-host-editor.png 4
 shoot $P hostkey   $PREFIX-7-host-key.png 6
 shoot $P import    $PREFIX-8-import-key.png 6
+fi
+shoot $P files     $PREFIX-9-files.png 9
+shoot $P host-advanced $PREFIX-10-connection.png 6
 
 if [[ -z ${TERN_SKIP_PAD:-} ]]; then
 echo "iPad ($PAD):"
 D=$(prepare "$PAD")
 shoot $D terminal  _warmup.png 6; rm -f "$OUT/_warmup.png"
+if [[ -z ${TERN_NEW_ONLY:-} ]]; then
 shoot $D split     ipad-1-split.png 10
 shoot $D terminal  ipad-2-terminal.png 9
 shoot $D settings  ipad-3-settings.png 4
 shoot $D keys      ipad-4-keys.png 4
+fi
+shoot $D files     ipad-5-files.png 9
+shoot $D host-advanced ipad-6-connection.png 6
 fi
 
 echo "Saved to $OUT"
