@@ -9,7 +9,7 @@
 | Team ID | BWY5VL5Y24 |
 | Bundle ID | `uk.nettek.Tern` |
 | Apple ID (App Store Connect) | 6849854987 |
-| Version / build | App Store version **1.2** is prepared with build 5 but not submitted for review. TestFlight has 1.2 (5), (6) and **(7)**, which adds the verbose connection log. The project holds 1.2 (8), the next unused build. Bump it straight after each confirmed upload. |
+| Version / build | App Store version **1.2** is prepared but not submitted for review; its attached build 5 has expired, so attach a current build before submitting. TestFlight has 1.2 (6), (7) and **(8)**, which adds the SFTP file browser, local port forwarding, jump hosts and keep-alives. The project holds 1.2 (9), the next unused build. Bump it straight after each confirmed upload. |
 | Copyright | © 2026 NetTek Ltd |
 | Primary category | Developer Tools |
 | Secondary category | Utilities |
@@ -122,9 +122,9 @@ Tern needs an SSH server to show anything beyond setup, and App Review usually e
 
 | App Store Connect slot | Count |
 |---|---|
-| iPhone 6.9" (1320 × 2868) | 8 |
-| iPhone 6.3" (1206 × 2622) | 8 |
-| iPad 13" (2064 × 2752) | 4 |
+| iPhone 6.9" (1320 × 2868) | 10 |
+| iPhone 6.3" (1206 × 2622) | 10 |
+| iPad 13" (2064 × 2752) | 6 |
 
 The iPhone Duo screenshots, preview videos, and header and search artwork go through the Asset Library API. The API has a placement for each of them, including `IPHONE_DUO_PROFILE`. All of them were uploaded and placed on version 1.0 on 20 Dec 2026:
 
